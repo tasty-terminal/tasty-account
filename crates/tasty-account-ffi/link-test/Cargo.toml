@@ -16,8 +16,13 @@ crate-type = ["cdylib"]
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 
+[features]
+default = ["hub"]
+# Passed on, so that the generation check can also build without the Hub client.
+hub = ["tasty-account-ffi/hub"]
+
 [dependencies]
-tasty-account-ffi = { path = ".." }
+tasty-account-ffi = { path = "..", default-features = false }
 # The generator of the same exact version (`cli`), with `cargo-metadata` for the crate roots and
 # their uniffi.toml.
 uniffi = { workspace = true, features = ["cargo-metadata", "cli"] }

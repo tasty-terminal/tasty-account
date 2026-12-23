@@ -258,20 +258,9 @@ fn debug_shows_the_length_of_slot_bytes_only() {
     let change = SlotChange {
         slot: 2,
         expected_generation: 1,
-        payload: payload.clone(),
-    };
-    let content = SlotContent {
-        slot: 3,
-        generation: 1,
-        key_epoch: 1,
-        saved_at: None,
         payload,
     };
-    for text in [
-        format!("{snapshot:?}"),
-        format!("{change:?}"),
-        format!("{content:?}"),
-    ] {
+    for text in [format!("{snapshot:?}"), format!("{change:?}")] {
         assert!(text.contains("payload_len: Some(45)"), "{text}");
         assert!(!text.contains("123"), "{text}");
     }

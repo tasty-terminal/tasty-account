@@ -365,6 +365,20 @@ fn slots_are_read_saved_and_cleared() {
 }
 
 #[test]
+fn debug_shows_the_length_of_slot_content_only() {
+    let content = SlotContent {
+        slot: 3,
+        generation: 1,
+        key_epoch: 1,
+        saved_at: None,
+        payload: Some(vec![123; 45]),
+    };
+    let text = format!("{content:?}");
+    assert!(text.contains("payload_len: Some(45)"), "{text}");
+    assert!(!text.contains("123"), "{text}");
+}
+
+#[test]
 fn a_key_change_is_committed_as_one_request() {
     let slot = SlotSnapshot {
         generation: 0,

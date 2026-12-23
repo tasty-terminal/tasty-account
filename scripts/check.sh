@@ -3,22 +3,28 @@
 #
 #   scripts/check.sh [all]          fmt + shell + no-app-deps + lint + test
 #   scripts/check.sh fmt            cargo fmt --all --check
-#   scripts/check.sh lint           cargo clippy (workspace, 모든 target, -D warnings)
-#   scripts/check.sh test [ARGS]    cargo test --workspace. ARGS는 cargo test에 그대로 넘긴다
+#   scripts/check.sh lint           cargo clippy (workspace, 모든 target, -D warnings). 이어서 feature hub를 끈
+#                                   tasty-account-ffi도 본다
+#   scripts/check.sh test [ARGS]    cargo test --workspace. ARGS는 cargo test에 그대로 넘긴다. 이어서 feature hub를 끈
+#                                   tasty-account-ffi도 같은 ARGS로 시험한다. ARGS에 시험을 고르는 등 --no-fail-fast,
+#                                   --no-run, --release, -q, -v 밖의 것이 있으면 앞 명령만 돌린다
 #   scripts/check.sh check          cargo check --workspace --all-targets
 #   scripts/check.sh shell          판정 자체 시험 뒤 추적된 셸 자산 전체의 shellcheck와 ASCII 밖 글자 앞 $이름 검사
 #                                   (scripts/check-shell-assets.sh)
 #   scripts/check.sh no-app-deps    판정 자체 시험 뒤 tasty·tasty-android 레포 크레이트 의존 없음
 #                                   (scripts/check-no-app-deps.sh, python3 필요)
 #   scripts/check.sh deny           cargo deny의 licenses·bans·sources (deny.toml). cargo-deny가 필요하고 all에 없다
-#   scripts/check.sh ffi-bindgen    판정 자체 시험 뒤 tasty-account-ffi의 Kotlin 바인딩 생성·심벌·컴파일·실행 검사
+#   scripts/check.sh ffi-bindgen    판정 자체 시험 뒤 tasty-account-ffi의 Kotlin 바인딩 생성·심벌·컴파일·실행 검사.
+#                                   feature hub를 끈 빌드도 본다(실행 제외)
 #                                   (scripts/check-ffi-bindgen.sh). python3, nm, java 9 이상, 고정 판 kotlinc
 #                                   (scripts/install-kotlinc.sh)가 필요하고 all에 없다. Linux·macOS에서만 돈다
 #   scripts/check.sh mobile-check <target>…
-#                                   target마다 tasty-account-ffi와 그 의존을 cargo check --lib한다.
+#                                   target마다 tasty-account-ffi와 그 의존을 cargo check --lib한다. 먼저 feature hub를
+#                                   끈 의존 그래프에 Hub의 HTTP·TLS 크레이트가 없는지 보고 끈 채로도 check한다.
 #                                   target: aarch64-linux-android, x86_64-linux-android. target의 std나 NDK가 없으면
 #                                   건너뛰고 한 줄로 알린다(MOBILE_CHECK_REQUIRE=1이면 실패). ANDROID_NDK_ROOT(또는
-#                                   ANDROID_NDK_HOME)의 NDK를 쓴다. all에 없다
+#                                   ANDROID_NDK_HOME)의 NDK를 쓴다. feature hub를 끈 검사는 NDK 없이도 돈다.
+#                                   all에 없다
 #   scripts/check.sh help           이 목록
 #
 # 의존을 해석하는 cargo 명령(clippy·test·check·metadata·deny)은 --locked라 Cargo.lock을 바꾸지 않는다.
@@ -38,8 +44,27 @@ run() {
 }
 
 cmd_fmt() { run cargo fmt --all --check; }
-cmd_lint() { run cargo clippy --workspace --all-targets --locked -- -D warnings; }
-cmd_test() { run cargo test --workspace --locked "$@"; }
+# --workspace는 tasty-account-ffi를 기본 feature(hub)로만 빌드하므로 끈 빌드를 따로 본다.
+cmd_lint() {
+    run cargo clippy --workspace --all-targets --locked -- -D warnings
+    run cargo clippy -p tasty-account-ffi --no-default-features --all-targets --locked -- -D warnings
+}
+# 인자가 시험을 고르면(--test 이름, 이름 거르기, -p 등) 그 시험이 tasty-account-ffi에 없을 수 있으므로
+# workspace 명령만 돌린다. 시험 범위를 바꾸지 않는다고 아는 인자만 있을 때 끈 빌드도 돌린다.
+cmd_test() {
+    local a
+    run cargo test --workspace --locked "$@"
+    for a in "$@"; do
+        case "$a" in
+            --no-fail-fast | --no-run | --release | -q | --quiet | -v | --verbose) ;;
+            *)
+                echo "test: 인자 ${a}가 있어 feature hub를 끈 tasty-account-ffi의 시험은 돌리지 않는다" >&2
+                return 0
+                ;;
+        esac
+    done
+    run cargo test -p tasty-account-ffi --no-default-features --locked "$@"
+}
 cmd_check() { run cargo check --workspace --all-targets --locked; }
 cmd_shell() {
     run bash scripts/check-shell-assets.sh --self-test
@@ -89,13 +114,41 @@ mobile_android_env() {
     echo "mobile-check: NDK $ndk (Pkg.Revision $(sed -n 's/^Pkg\.Revision *= *//p' "$ndk/source.properties" 2>/dev/null | tr -d '\r'))," \
         "CC_$var=$cc AR_$var=$bin/llvm-ar CARGO_TARGET_${up}_LINKER=$cc" >&2
 }
+# feature hub를 끈 의존 그래프에 없어야 하고 켠 그래프에는 모두 있어야 하는 크레이트. 켠 쪽을 함께 보는
+# 것은 이름이 바뀌어 아무것도 찾지 못하는 검사가 통과하지 않게 하기 위해서다.
+HUB_ONLY_CRATES=(tasty-account-hub reqwest rustls aws-lc-rs aws-lc-sys)
+# 켠 그래프에도 없지만 끈 그래프에 들어오면 안 되는 크레이트.
+HUB_OFF_FORBIDDEN=(ring)
+# target $1의 두 그래프를 견준다. 통과 0, 실패 1.
+mobile_hub_graph() {
+    local t=$1 on off c n_on n_off failed=0
+    on=$(run cargo tree --locked -e normal --prefix none --target "$t" -p "$MOBILE_CRATE") || return 1
+    off=$(run cargo tree --locked -e normal --prefix none --target "$t" -p "$MOBILE_CRATE" --no-default-features) || return 1
+    for c in "${HUB_ONLY_CRATES[@]}" "${HUB_OFF_FORBIDDEN[@]}"; do
+        n_on=$(grep -c "^$c v" <<<"$on" || true)
+        n_off=$(grep -c "^$c v" <<<"$off" || true)
+        echo "mobile-check: $t $c: hub 켬 ${n_on}줄, 끔 ${n_off}줄" >&2
+        if [[ $n_off -ne 0 ]]; then
+            echo "mobile-check: feature hub를 끈 의존 그래프에 ${c}가 있다" >&2
+            failed=1
+        fi
+        if [[ $n_on -eq 0 && " ${HUB_ONLY_CRATES[*]} " == *" $c "* ]]; then
+            echo "mobile-check: feature hub를 켠 의존 그래프에 ${c}가 없다(HUB_ONLY_CRATES를 고친다)" >&2
+            failed=1
+        fi
+    done
+    return "$failed"
+}
 # target 하나. 돌렸으면 그 결과를 돌려주고, 건너뛰면 부른 쪽의 skipped에 이유를 넣고 0을 돌려준다.
 mobile_check_one() {
     local t=$1 ndk
+    mobile_hub_graph "$t" || return 1
     if ! mobile_target_installed "$t"; then
         skipped+=("$t(rustup target add $t)")
         return 0
     fi
+    # 끈 그래프에는 C를 빌드하는 의존이 없어 NDK 없이 돈다.
+    run cargo check --locked --target "$t" -p "$MOBILE_CRATE" --no-default-features --lib || return 1
     ndk=${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-}}
     if [[ -z "$ndk" || ! -d "$ndk" ]]; then
         skipped+=("$t(NDK 없음: ANDROID_NDK_ROOT)")

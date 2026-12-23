@@ -26,7 +26,7 @@ Tasty Android ──> tasty-account-ffi ──┬─> tasty-account-doc
 - `doc`, `envelope`, `hub`는 서로 의존하지 않는다.
   - `envelope`는 문서를 바이트로만 다룬다. TOML을 읽지 않는다.
   - `hub`는 칸의 내용과 키 상태를 바이트와 JSON으로 나른다. 봉투를 풀거나 문서를 읽지 않는다.
-- `ffi`만 셋에 의존한다. 셋을 이어 쓰는 순서(받기 → 풀기 → 합치기 → 잠그기 → 올리기)는 앱이 정한다.
+- `ffi`만 셋에 의존한다. `hub` 의존은 feature `hub`로 끌 수 있다([Android 바인딩](#android-바인딩)). 셋을 이어 쓰는 순서(받기 → 풀기 → 합치기 → 잠그기 → 올리기)는 앱이 정한다.
 - tasty 레포와 tasty-android 레포의 크레이트에 의존하지 않는다. 두 앱이 이 레포에 의존하므로 반대로 가면 순환이 된다. `bash scripts/check.sh no-app-deps`가 검사한다.
 - 앱 내부 설정과 섹션 사이의 변환은 각 앱에 둔다. 이 레포는 앱의 저장 형식을 모른다.
 - 기기의 보안 저장소(OS 키체인, Android Keystore), 화면, 브라우저 열기도 앱이 맡는다. 데스크톱 로그인의 루프백 수신은 `hub`가 맡는다.
@@ -65,6 +65,7 @@ Tasty Android ──> tasty-account-ffi ──┬─> tasty-account-doc
 - 바인딩은 아래 세 크레이트의 타입을 record·enum·오류·객체로 옮긴다. 규칙을 더하지 않고, 섹션 값과 오류의 정보를 JSON이나 문자열로 뭉치지 않는다. 플랫폼은 늘 Android다.
 - 데이터 키, 공유 암호, 복구 키, 토큰은 Rust 메모리에 두고 Kotlin에는 객체로 준다. 마지막 참조가 사라지면 지운다. 경계를 넘는 비밀 값은 바이트 배열이다. 데이터 키와 리프레시 토큰의 바이트는 Android Keystore로 잠가 저장할 때만 꺼낸다. UniFFI가 바이트를 옮기는 데 쓰는 버퍼는 지우지 못한다.
 - 앱은 `TokenStore`(토큰 저장)와 `AppChecks`(아이콘·키·SVG를 아는지)를 구현한다. 앱이 던진 예외는 오류로 돌아온다. 토큰 저장소의 예기치 않은 예외는 토큰이 들어 있을 수 있어 내용을 옮기지 않는다.
+- Cargo feature `hub`는 기본으로 켜져 있다. 끄면(`default-features = false`) Hub 로그인·저장 칸 바인딩과 `TokenStore`가 빠지고, `tasty-account-hub`와 그 HTTP·TLS 의존(`reqwest`, `rustls`, `aws-lc-rs`, `aws-lc-sys` 등)이 빌드에 들어가지 않는다. 문서와 봉투의 바인딩은 켜든 끄든 같다. 위의 인증서 초기화는 `hub`를 켤 때만 필요하다.
 - 시간의 길이는 부호 없는 64비트 초로 넘긴다. Hub가 줄 수 있는 값을 모두 담기 위해서다. UniFFI의 `Duration`은 Kotlin에서 2^63초부터 예외를 던져 그 값이 든 오류까지 잃는다.
 - 모든 호출은 부른 스레드를 막는다. 화면 스레드에서 부르지 않는다.
 

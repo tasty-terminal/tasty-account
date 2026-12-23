@@ -13,8 +13,13 @@
 //!   [`renew_recovery_key`] and [`start_over`] for every [`KeyChange`], and
 //!   [`check_device_record`], [`update_device_record`] and [`accept_plain`] for what the device
 //!   remembers.
-//! - Hub: [`HubClient`] starts a [`HubLogin`] and exchanges its code for a [`TokenSet`].
-//!   [`HubSession`] makes the slot requests and keeps the tokens in the app's [`TokenStore`].
+//! - Hub: `HubClient` starts a `HubLogin` and exchanges its code for a `TokenSet`.
+//!   `HubSession` makes the slot requests and keeps the tokens in the app's `TokenStore`.
+//!
+//! # Features
+//!
+//! `hub` is on by default. Without it the Hub part above is missing, and neither the Hub client nor
+//! its HTTP and TLS crates are linked. The rest is the same either way.
 //!
 //! # Threads
 //!
@@ -24,6 +29,8 @@
 //! documents works on up to 4 MiB of text.
 //!
 //! # Certificates
+//!
+//! This section applies only with the feature `hub`.
 //!
 //! HTTPS certificates are checked by Android through `rustls-platform-verifier`. This crate does
 //! not set that up. Before the first HTTPS request, the app's own crate has to call one of the
@@ -75,11 +82,14 @@ mod document;
 mod document_error;
 mod envelope;
 mod envelope_error;
+#[cfg(feature = "hub")]
 mod hub;
+#[cfg(feature = "hub")]
 mod hub_error;
 mod keys;
 mod secret;
 mod sections;
+#[cfg(feature = "hub")]
 mod session;
 
 pub use actions::{
@@ -105,7 +115,9 @@ pub use document_error::{
 };
 pub use envelope::{AccountMode, SlotContext, SlotKey, next_save, open_slot, seal_slot};
 pub use envelope_error::{EnvelopeFailure, RecoveryKeyProblem};
+#[cfg(feature = "hub")]
 pub use hub::{HubClient, HubLogin, LoginCallback, LoginGrant, TokenSet};
+#[cfg(feature = "hub")]
 pub use hub_error::{
     ApiFailure, HubInputProblem, HubSetupFailure, HubUrlProblem, NextStep, OAuthCode, ProblemCode,
     SessionFailure, TokenFailure, TransientFailure, TransientKind,
@@ -117,6 +129,7 @@ pub use sections::{
     LayoutSideBar, LayoutStripBar, LayoutWidget, LayoutsSection, PadAxis, PadPlace, RemoteKey,
     SettingsSection, UserSvg, key_token_text, layout_addition, parse_key_token,
 };
+#[cfg(feature = "hub")]
 pub use session::{
     ClearOutcome, HubKeyState, HubSession, KeyStateCommit, KeyStateOutcome, KeyStateRequest,
     LogoutReport, SaveOutcome, SettingsOverview, SlotContent, SlotSave, SlotSummary, TokenStore,
@@ -164,6 +177,7 @@ pub fn limits() -> Limits {
 ///
 /// Times cross the boundary as `u64` seconds. A UniFFI `Duration` cannot hold every value a Hub can
 /// send: Kotlin throws for 2^63 seconds and more, and the error that carried the time would be lost.
+#[cfg(feature = "hub")]
 fn wait_seconds(wait: std::time::Duration) -> u64 {
     wait.as_secs()
         .saturating_add(u64::from(wait.subsec_nanos() > 0))
@@ -192,7 +206,7 @@ use same_variants;
 mod document_tests;
 #[cfg(test)]
 mod envelope_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "hub"))]
 mod hub_tests;
 #[cfg(test)]
 mod vector_tests;

@@ -18,6 +18,9 @@
 #     java.lang.ref.Cleaner를 쓰므로 java는 9 이상이어야 한다
 #   - 생성 코드가 돈다. crates/tasty-account-ffi/link-test/kotlin/LongWaits.kt를 함께 컴파일해 입력 라이브러리와
 #     로컬 HTTP 서버로 실행한다. Hub가 준 대기 시간이 2^63초를 넘어도 오류와 다음 단계가 Kotlin에 닿아야 한다
+# 먼저 feature hub를 끈 빌드로 같은 검사를 한다. 이때는 문서·봉투의 export와 AppChecks만 있어야 하고 Hub의
+# export와 TokenStore가 있으면 실패한다. Hub의 export는 HUB_TYPES의 타입 이름으로 가린다. 두 빌드의 export를 견주어
+# 켠 빌드에만 있는 export가 모두 이 목록에 드는지도 보므로, Hub 타입을 더하고 목록에 빠뜨리면 실패한다. 시험 프로그램은 Hub를 쓰므로 생성 Kotlin의 컴파일까지만 본다.
 #
 # 사용: bash scripts/check-ffi-bindgen.sh               빌드·생성·판정·Kotlin 컴파일·실행
 #       bash scripts/check-ffi-bindgen.sh --self-test   판정 함수를 가짜 생성 폴더로 시험한다
@@ -33,10 +36,46 @@ cd "$(dirname "$0")/.."
 TAG="[ffi-bindgen]"
 LIB_NAME=tasty_account_ffi_link_test
 ACCOUNT_KT=uniffi/tasty_account/tasty_account.kt
-# 앱이 구현하는 콜백 가운데 tasty_account Kotlin 파일에 선언 줄이 꼭 있어야 하는 것.
-CALLBACKS=(TokenStore AppChecks)
 APP_KT=uniffi/tasty_link_test/tasty_link_test.kt
 KOTLIN_TEST=crates/tasty-account-ffi/link-test/kotlin/LongWaits.kt
+
+ACCOUNT_PREFIX=uniffi_tasty_account_ffi_fn_
+APP_PREFIX=uniffi_tasty_account_ffi_link_test_fn_
+APP_REQUIRED=${APP_PREFIX}func_link_test_text_len
+
+# feature hub를 켤 때만 있는 타입의 심벌 이름(소문자).
+HUB_TYPES=(
+    hubclient hublogin logingrant tokenset
+    hubsession hubkeystate keystaterequest slotsave
+    tokenstore tokenstoreerror hubsetupfailure tokenfailure sessionfailure
+)
+# export 이름을 한 줄씩 읽어 타입 $1(여럿이면 |로 나눈다)의 것만 찍는다. 하나도 없어도 0.
+exports_of_types() {
+    grep -E "^${ACCOUNT_PREFIX}(clone|free|init_callback_vtable|constructor|method)_($1)(_|\$)" || true
+}
+hub_types_pattern() { (IFS='|'; echo "${HUB_TYPES[*]}"); }
+
+# 판정 기준을 feature hub를 켠 빌드(on)나 끈 빌드(off)로 정한다.
+#   CALLBACKS          앱이 구현하는 콜백 가운데 tasty_account Kotlin 파일에 선언 줄이 꼭 있어야 하는 것
+#   ACCOUNT_REQUIRED   꼭 있어야 하는 tasty_account_ffi의 export: 문서·봉투 입구 하나씩, 켠 빌드는 Hub 입구와
+#                      세션 생성자도
+#   HUB                끈 빌드(off)에는 Hub의 export와 TokenStore 선언이 없어야 한다
+set_hub() {
+    HUB=$1
+    CALLBACKS=(AppChecks)
+    ACCOUNT_REQUIRED=(
+        "${ACCOUNT_PREFIX}constructor_settingsdocument_parse"
+        "${ACCOUNT_PREFIX}func_seal_slot"
+    )
+    if [[ "$HUB" == on ]]; then
+        CALLBACKS+=(TokenStore)
+        ACCOUNT_REQUIRED+=(
+            "${ACCOUNT_PREFIX}constructor_hubclient_new"
+            "${ACCOUNT_PREFIX}constructor_hubsession_restore"
+        )
+    fi
+}
+set_hub on
 
 run() {
     echo "+ $*" >&2
@@ -107,19 +146,12 @@ verdict() {
             failed=1
         fi
     done
+    if [[ "$HUB" == off && -s "$out/$ACCOUNT_KT" ]] && grep -q '^public interface TokenStore {$' "$out/$ACCOUNT_KT"; then
+        echo "${TAG} 실패: hub를 끈 ${ACCOUNT_KT}에 TokenStore 선언이 있다" >&2
+        failed=1
+    fi
     return "$failed"
 }
-
-ACCOUNT_PREFIX=uniffi_tasty_account_ffi_fn_
-APP_PREFIX=uniffi_tasty_account_ffi_link_test_fn_
-# 꼭 있어야 하는 export: tasty_account_ffi는 문서·봉투·Hub 입구 하나씩과 세션 생성자, 시험 cdylib은 함수 하나.
-ACCOUNT_REQUIRED=(
-    "${ACCOUNT_PREFIX}constructor_settingsdocument_parse"
-    "${ACCOUNT_PREFIX}func_seal_slot"
-    "${ACCOUNT_PREFIX}constructor_hubclient_new"
-    "${ACCOUNT_PREFIX}constructor_hubsession_restore"
-)
-APP_REQUIRED=${APP_PREFIX}func_link_test_text_len
 
 # 정의된 동적 심벌 목록(nm 출력) 파일 $1에서 접두 $2의 함수 export 이름을 한 줄씩 찍는다. $3은 심벌 이름
 # 앞에 붙는 글자(Mach-O는 _, ELF는 빈 값)다. 줄은 "주소 형 이름" 세 칸이어야 하고 형은 T(정의된 전역 함수)다.
@@ -130,10 +162,42 @@ exports_of() {
     ' "$file"
 }
 
-# nm 출력 파일 $1의 판정. 통과 0, 실패 1. 실패 줄과 센 수를 stderr에 찍는다.
+# 켠 빌드의 export 목록 $1과 끈 빌드의 목록 $2를 견준다. 통과 0, 실패 1.
+#   - 켠 빌드에만 있는 export는 모두 HUB_TYPES의 것이다
+#   - HUB_TYPES의 타입마다 켠 빌드에 export가 있다(이름이 바뀌어 헛도는 항목이 없다)
+#   - 끈 빌드에만 있는 export는 없다
+hub_diff_verdict() {
+    local on off only_on only_off unknown t failed=0
+    on=$(LC_ALL=C sort -u <<<"$1")
+    off=$(LC_ALL=C sort -u <<<"$2")
+    only_on=$(LC_ALL=C comm -23 <(echo "$on") <(echo "$off"))
+    only_off=$(LC_ALL=C comm -13 <(echo "$on") <(echo "$off"))
+    unknown=$(LC_ALL=C comm -23 <(echo "$only_on") <(exports_of_types "$(hub_types_pattern)" <<<"$only_on"))
+    echo "${TAG} hub를 켠 빌드에만 있는 export: $(grep -c . <<<"$only_on" || true)개" >&2
+    if [[ -n "$unknown" ]]; then
+        echo "${TAG} 실패: 켠 빌드에만 있는데 HUB_TYPES에 없는 export:" "$unknown" >&2
+        failed=1
+    fi
+    if [[ -n "$only_off" ]]; then
+        echo "${TAG} 실패: 끈 빌드에만 있는 export:" "$only_off" >&2
+        failed=1
+    fi
+    for t in "${HUB_TYPES[@]}"; do
+        if [[ -z "$(exports_of_types "$t" <<<"$on")" ]]; then
+            echo "${TAG} 실패: HUB_TYPES의 ${t}가 켠 빌드의 export에 없다" >&2
+            failed=1
+        fi
+    done
+    return "$failed"
+}
+
+# nm 출력 파일 $1의 판정. 통과 0, 실패 1. 실패 줄과 센 수를 stderr에 찍는다. tasty_account_ffi의 export 목록을
+# EXPORTS에 남긴다.
+EXPORTS=""
 symbols_verdict() {
-    local file=$1 lead=$2 account app failed=0 want
+    local file=$1 lead=$2 account app failed=0 want hub_exports
     account=$(exports_of "$file" "$ACCOUNT_PREFIX" "$lead")
+    EXPORTS=$account
     app=$(exports_of "$file" "$APP_PREFIX" "$lead")
     echo "${TAG} 정의된 export: tasty_account_ffi $(grep -c . <<<"$account" || true)개," \
         "tasty_account_ffi_link_test $(grep -c . <<<"$app" || true)개" >&2
@@ -146,6 +210,13 @@ symbols_verdict() {
     if ! grep -qx "$APP_REQUIRED" <<<"$app"; then
         echo "${TAG} 실패: 정의된 export에 ${APP_REQUIRED}가 없다" >&2
         failed=1
+    fi
+    if [[ "$HUB" == off ]]; then
+        hub_exports=$(exports_of_types "$(hub_types_pattern)" <<<"$account")
+        if [[ -n "$hub_exports" ]]; then
+            echo "${TAG} 실패: hub를 끈 라이브러리에 Hub export가 있다:" "$hub_exports" >&2
+            failed=1
+        fi
     fi
     return "$failed"
 }
@@ -192,7 +263,7 @@ self_test() {
         return 1
     fi
     tmp=$MADE
-    # 이름|기대(0 통과, 1 실패)|만들 파일(;로 나눈다, 파일:내용)
+    # 이름|기대(0 통과, 1 실패)|만들 파일(;로 나눈다, 파일:내용)|feature hub(빈 값은 on)
     local good_account="package uniffi.tasty_account
 public interface TokenStore {
 public interface AppChecks {
@@ -203,13 +274,17 @@ return \"${LIB_NAME}\""
         "AppChecks 선언이 없다|1|accountnochecks;app"
         "TokenStore가 다른 선언 안의 이름뿐|1|accountnested;app"
         "앱 Kotlin이 없다|1|account"
+        "hub 끔: TokenStore 선언이 없다|0|accountnostore;app|off"
+        "hub 끔: TokenStore 선언이 있다|1|account;app|off"
+        "hub 끔: AppChecks 선언이 없다|1|accountnone;app|off"
         "tasty_account Kotlin이 없다|1|app"
         "다른 라이브러리 이름|1|accountother;app"
         "다른 패키지|1|accountpkg;app"
     )
-    local c files part dir
+    local c files part dir hub
     for c in "${cases[@]}"; do
-        IFS='|' read -r name want files <<<"$c"
+        IFS='|' read -r name want files hub <<<"$c"
+        set_hub "${hub:-on}"
         dir="$tmp/case"
         rm -rf "${dir:?}"
         mkdir -p "$dir/uniffi/tasty_account" "$dir/uniffi/tasty_link_test"
@@ -224,6 +299,9 @@ return \"${LIB_NAME}\""
                 accountnochecks)
                     printf 'package uniffi.tasty_account\npublic interface TokenStore {\nreturn "%s"\n' \
                         "$LIB_NAME" >"$dir/$ACCOUNT_KT"
+                    ;;
+                accountnone)
+                    printf 'package uniffi.tasty_account\nreturn "%s"\n' "$LIB_NAME" >"$dir/$ACCOUNT_KT"
                     ;;
                 accountnested)
                     printf 'package uniffi.tasty_account\nclass TokenStoreImpl : TokenStore {\n%s\nreturn "%s"\n' \
@@ -249,27 +327,43 @@ return \"${LIB_NAME}\""
             failed=1
         fi
     done
-    # 심벌 판정: 이름|기대|lead|nm 줄(;로 나눈다)
+    # 심벌 판정: 이름|기대|lead|nm 줄(;로 나눈다)|feature hub(빈 값은 on)
+    set_hub on
     local account_ok="" account_mach="" account_no_session="" sym
     for sym in "${ACCOUNT_REQUIRED[@]}"; do
         account_ok+="0000000000001000 T ${sym};"
         account_mach+="0000000000001000 T _${sym};"
         [[ "$sym" == *hubsession_restore ]] || account_no_session+="0000000000001000 T ${sym};"
     done
-    local app_ok="0000000000002000 T ${APP_REQUIRED}"
+    local app_ok="0000000000002000 T ${APP_REQUIRED}" account_off=""
+    set_hub off
+    for sym in "${ACCOUNT_REQUIRED[@]}"; do account_off+="0000000000001000 T ${sym};"; done
     local sym_cases=(
         "정해 둔 export가 모두 정의되어 있다|0||${account_ok}${app_ok}"
         "Mach-O 이름 앞 밑줄|0|_|${account_mach}0000000000002000 T _${APP_REQUIRED}"
         "세션 생성자가 없다|1||${account_no_session}${app_ok}"
         "시험 cdylib export가 미정의 참조뿐|1||${account_ok}                 U ${APP_REQUIRED}"
+        "hub 끔: 문서·봉투 export만|0||${account_off}${app_ok}|off"
+        "hub 켬: 문서·봉투 export만|1||${account_off}${app_ok}"
+        "hub 끔: Hub export가 있다|1||${account_ok}${app_ok}|off"
         "이름 일부만 맞는다|1||${account_ok}0000000000002000 T x${APP_REQUIRED}"
         "뒤에 다른 글자가 붙는다|1||${account_ok}0000000000002000 T ${APP_REQUIRED}.cold"
         "지역 심벌(t)|1||${account_ok}0000000000002000 t ${APP_REQUIRED}"
         "정해 둔 심벌 없이 다른 export만|1||0000000000001000 T ${ACCOUNT_PREFIX}func_other;${app_ok}"
     )
+    # 끈 빌드의 표에 Hub 타입의 심벌이 하나만 들어도 실패해야 한다. on_list는 아래 견주기 시험의 켠 빌드다.
+    local off_list on_list
+    off_list=$(printf '%s\n' "${ACCOUNT_REQUIRED[@]}")
+    on_list=$off_list
+    for sym in "${HUB_TYPES[@]}"; do
+        sym_cases+=("hub 끔: ${sym}의 심벌 하나|1||${account_off}0000000000001000 T ${ACCOUNT_PREFIX}method_${sym}_x;${app_ok}|off")
+        on_list+=$'\n'"${ACCOUNT_PREFIX}method_${sym}_x"
+    done
+    sym_cases+=("hub 끔: clone_hubclient 하나|1||${account_off}0000000000001000 T ${ACCOUNT_PREFIX}clone_hubclient;${app_ok}|off")
     local lead lines
     for c in "${sym_cases[@]}"; do
-        IFS='|' read -r name want lead lines <<<"$c"
+        IFS='|' read -r name want lead lines hub <<<"$c"
+        set_hub "${hub:-on}"
         tr ';' '\n' <<<"$lines" >"$tmp/nm.txt"
         got=0
         symbols_verdict "$tmp/nm.txt" "$lead" 2>/dev/null || got=1
@@ -280,13 +374,38 @@ return \"${LIB_NAME}\""
             failed=1
         fi
     done
+    # 두 빌드 견주기: 이름|기대|켠 빌드에 더할 심벌|끈 빌드에 더할 심벌|켠 빌드에서 뺄 타입
+    local diff_cases=(
+        "Hub 타입의 export만 다르다|0|||"
+        "목록에 없는 export가 켠 빌드에만 있다|1|method_newhubtype_x||"
+        "끈 빌드에만 있는 export|1||func_other|"
+        "목록의 타입이 켠 빌드에 없다|1|||tokenset"
+    )
+    local add_on add_off drop a b
+    for c in "${diff_cases[@]}"; do
+        IFS='|' read -r name want add_on add_off drop <<<"$c"
+        a=$on_list b=$off_list got=0
+        if [[ -n "$add_on" ]]; then a+=$'\n'"${ACCOUNT_PREFIX}${add_on}"; fi
+        if [[ -n "$add_off" ]]; then b+=$'\n'"${ACCOUNT_PREFIX}${add_off}"; fi
+        if [[ -n "$drop" ]]; then a=$(grep -v "_${drop}_" <<<"$a"); fi
+        hub_diff_verdict "$a" "$b" 2>/dev/null || got=1
+        if [[ "$got" == "$want" ]]; then
+            echo "${TAG} 자체 시험 통과: 견주기: ${name}" >&2
+        else
+            echo "${TAG} 자체 시험 실패: 견주기: ${name} (기대 ${want}, 결과 ${got})" >&2
+            failed=1
+        fi
+    done
     rm -rf "${tmp:?}"
     return "$failed"
 }
 
-# 생성 폴더 $1의 두 Kotlin 파일을 시험 프로그램과 함께 컴파일하고 라이브러리 $2로 실행한다. 통과 0, 실패 1.
+# 생성 폴더 $1의 두 Kotlin 파일을 시험 프로그램과 함께 컴파일하고 라이브러리 $2로 실행한다. hub를 끈 빌드는
+# 시험 프로그램 없이 컴파일만 한다. 통과 0, 실패 1.
 kotlin_run() {
-    local out=$1 lib=$2 home kotlinc java=java
+    local out=$1 lib=$2 home kotlinc java=java sources
+    sources=("$out/$ACCOUNT_KT" "$out/$APP_KT")
+    if [[ "$HUB" == on ]]; then sources+=("$KOTLIN_TEST"); fi
     home=${FFI_KOTLIN_HOME:-$(bash scripts/install-kotlinc.sh --dest)}
     kotlinc="$home/kotlinc/bin/kotlinc"
     if [[ ! -x "$kotlinc" || ! -f "$home/jna.jar" ]]; then
@@ -299,11 +418,12 @@ kotlin_run() {
         return 1
     fi
     # -nowarn: 생성 코드의 경고는 판정에 쓰지 않는다. 오류는 그대로 찍힌다.
-    if ! run "$kotlinc" -nowarn -cp "$home/jna.jar" -d "$out/kotlin-classes" "$out/$ACCOUNT_KT" "$out/$APP_KT" "$KOTLIN_TEST"; then
+    if ! run "$kotlinc" -nowarn -cp "$home/jna.jar" -d "$out/kotlin-classes" "${sources[@]}"; then
         echo "${TAG} 실패: 생성 Kotlin이 컴파일되지 않는다" >&2
         return 1
     fi
-    echo "${TAG} 생성 Kotlin 두 파일이 컴파일됐다" >&2
+    echo "${TAG} 생성 Kotlin 두 파일이 컴파일됐다(hub ${HUB})" >&2
+    if [[ "$HUB" == off ]]; then return 0; fi
     if [[ -n "${JAVA_HOME:-}" ]]; then java="$JAVA_HOME/bin/java"; fi
     if ! run "$java" "-Djna.library.path=$(dirname "$lib")" \
         -cp "$out/kotlin-classes:$home/jna.jar:$home/kotlinc/lib/kotlin-stdlib.jar" LongWaitsKt; then
@@ -339,27 +459,49 @@ case "$(uname -s)" in
     *) lib="$target_dir/debug/lib${LIB_NAME}.so"; exe="" ;;
 esac
 
-run cargo build --locked -p tasty-account-ffi-link-test --lib --bin uniffi-bindgen
-make_temp -d "${TMPDIR:-/tmp}/ffi-bindgen.XXXXXX"
-out=$MADE
+# feature hub를 켠 빌드(on)나 끈 빌드(off) 하나를 만들고 판정한다. 통과 0, 실패 1.
+# if 안에서 불려 errexit가 꺼지므로 단계마다 실패를 직접 받는다.
+check_build() {
+    local out rc=0 build=(cargo build --locked -p tasty-account-ffi-link-test --lib --bin uniffi-bindgen)
+    set_hub "$1"
+    if [[ "$HUB" == off ]]; then build+=(--no-default-features); fi
+    run "${build[@]}" || return 1
+    make_temp -d "${TMPDIR:-/tmp}/ffi-bindgen.XXXXXX" || return 1
+    out=$MADE
+    # --no-format: 생성기가 ktlint 같은 다른 프로그램을 부르지 않게 한다.
+    # 생성기는 라이브러리 모드에서 크레이트의 uniffi.toml을 찾으려고 안에서 cargo metadata를 --locked 없이 부른다.
+    # 바로 앞의 cargo build --locked가 의존 해석을 Cargo.lock 그대로 맞춰 두므로 그 호출이 Cargo.lock을 바꾸지 않는다.
+    run "$target_dir/debug/uniffi-bindgen$exe" generate --language kotlin --no-format \
+        --out-dir "$out" "$lib" || rc=1
+    if [[ $rc -eq 0 ]]; then
+        verdict "$out" || rc=1
+    fi
+    if [[ $rc -eq 0 ]]; then
+        kotlin_run "$out" "$lib" || rc=1
+    fi
+    if ! symbols "$lib"; then
+        echo "${TAG} 실패: 라이브러리의 동적 심벌 표가 기대와 다르다(hub ${HUB})" >&2
+        rc=1
+    fi
+    rm -rf "${out:?}" || rc=1
+    return "$rc"
+}
+
+# 켠 빌드를 뒤에 두어 target 폴더에 기본 빌드가 남게 한다.
 rc=0
-# --no-format: 생성기가 ktlint 같은 다른 프로그램을 부르지 않게 한다.
-# 생성기는 라이브러리 모드에서 크레이트의 uniffi.toml을 찾으려고 안에서 cargo metadata를 --locked 없이 부른다.
-# 바로 앞의 cargo build --locked가 의존 해석을 Cargo.lock 그대로 맞춰 두므로 그 호출이 Cargo.lock을 바꾸지 않는다.
-run "$target_dir/debug/uniffi-bindgen$exe" generate --language kotlin --no-format \
-    --out-dir "$out" "$lib" || rc=1
+off_exports=""
+for hub in off on; do
+    EXPORTS=""
+    if check_build "$hub"; then
+        echo "${TAG} 통과(hub ${hub}): ${LIB_NAME} 하나에서 tasty_account·tasty_link_test의 Kotlin이 생겼고 컴파일된다" >&2
+    else
+        echo "${TAG} 실패(hub ${hub})" >&2
+        rc=1
+    fi
+    if [[ "$hub" == off ]]; then off_exports=$EXPORTS; fi
+done
+# 한 빌드라도 실패했으면 목록이 없을 수 있고 이미 실패다.
 if [[ $rc -eq 0 ]]; then
-    verdict "$out" || rc=1
+    hub_diff_verdict "$EXPORTS" "$off_exports" || rc=1
 fi
-if [[ $rc -eq 0 ]]; then
-    kotlin_run "$out" "$lib" || rc=1
-fi
-if ! symbols "$lib"; then
-    echo "${TAG} 실패: 라이브러리의 동적 심벌 표에 두 크레이트의 export가 다 있지 않다" >&2
-    rc=1
-fi
-if [[ $rc -eq 0 ]]; then
-    echo "${TAG} 통과: ${LIB_NAME} 하나에서 tasty_account·tasty_link_test의 Kotlin이 생겼고 컴파일되고 돈다" >&2
-fi
-rm -rf "${out:?}"
 exit "$rc"

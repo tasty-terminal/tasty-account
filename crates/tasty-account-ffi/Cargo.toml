@@ -14,10 +14,16 @@ publish = false
 # reads.
 crate-type = ["lib"]
 
+[features]
+default = ["hub"]
+# The bindings of the Hub client. Without it neither tasty-account-hub nor its HTTP and TLS crates are
+# in the build, and the bindings are those of the document and the envelope (docs/spec/crates.md).
+hub = ["dep:tasty-account-hub"]
+
 [dependencies]
 tasty-account-doc = { path = "../tasty-account-doc" }
 tasty-account-envelope = { path = "../tasty-account-envelope" }
-tasty-account-hub = { path = "../tasty-account-hub" }
+tasty-account-hub = { path = "../tasty-account-hub", optional = true }
 uniffi.workspace = true
 zeroize.workspace = true
 
