@@ -15,12 +15,13 @@ This is the specification, the document crate, the envelope crate, the Hub clien
 ### Envelope
 
 - Specification of the save slot envelope (version 1) and of the account key state (version 1).
+- A device that remembers an account as encrypted accepts plain mode in a newer key epoch without asking: the user turned the password off on another device. Plain mode in the same key epoch is refused, and an older key epoch is reported as an old state.
 
 ### API
 
 - Specification of the Hub API the apps call: app login, save slots and connected apps.
 - `tasty-account-doc` reads, creates and overwrites settings documents, checks and normalizes every section, and holds the action registry.
-- `tasty-account-envelope`: sealing and opening save slots, the data key with its password and recovery key locks, the account key state and its changes, the checks against a device record, and test vectors.
+- `tasty-account-envelope`: sealing and opening save slots, the data key with its password and recovery key locks, the account key state and its changes, the checks against a device record, and test vectors. `AccountStatus::PasswordTurnedOff` tells the app that it can delete the stored data key.
 - `tasty-account-hub`: app login with PKCE (desktop loopback receiver and Android redirect URI), token refresh and revocation, and the save slot requests with outcome types for conflicts, retries and lost responses.
 - `tasty-account-envelope` and `tasty-account-hub` refuse JSON with the object key `$serde_json::private::RawValue` or `$serde_json::private::Number` at any depth, so the `raw_value` and `arbitrary_precision` features of `serde_json` elsewhere in a build do not make them read such an object as another value.
 - `tasty-account-ffi`: UniFFI bindings (namespace `tasty_account`) of the settings document with the sections Android has, the envelope, and the Hub login and save slots, for an app that links the crate as an rlib.

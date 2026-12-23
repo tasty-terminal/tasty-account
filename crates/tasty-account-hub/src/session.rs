@@ -176,8 +176,9 @@ pub enum SaveOutcome {
         current: SlotContent,
     },
     /// The key state is not the one the payload was made for. Compare `current` with what the
-    /// device remembers: a higher epoch means another device changed the password; a missing key
-    /// state means a first save only if this device never saw one for the account.
+    /// device remembers: a higher epoch means another device changed the password, or turned it off
+    /// if the mode is now plain; a missing key state means a first save only if this device never
+    /// saw one for the account.
     KeyStateChanged {
         /// The account as it is now.
         current: SettingsOverview,

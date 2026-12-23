@@ -13,8 +13,8 @@
 //!   [`renew_recovery_key`] and [`start_over`]: everything that replaces the key state. Each
 //!   returns a [`KeyChange`] to commit in one request.
 //! - [`KeyChange::check_commit`]: whether a commit whose response was lost has succeeded.
-//! - [`DeviceRecord`]: what a device remembers, to refuse a downgrade to plain mode and to notice
-//!   an old state.
+//! - [`DeviceRecord`]: what a device remembers, to notice an old state, changed keys and a password
+//!   that was turned off.
 //!
 //! # Secrets in memory
 //!

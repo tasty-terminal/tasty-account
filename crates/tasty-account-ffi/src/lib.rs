@@ -11,8 +11,7 @@
 //! - Envelope: [`seal_slot`] and [`open_slot`] for the slots, [`KeyState`] to unlock the
 //!   [`DataKey`], [`first_write`], [`enable_password`], [`disable_password`], [`change_password`],
 //!   [`renew_recovery_key`] and [`start_over`] for every [`KeyChange`], and
-//!   [`check_device_record`], [`update_device_record`] and [`accept_plain`] for what the device
-//!   remembers.
+//!   [`check_device_record`] and [`update_device_record`] for what the device remembers.
 //! - Hub: `HubClient` starts a `HubLogin` and exchanges its code for a `TokenSet`.
 //!   `HubSession` makes the slot requests and keeps the tokens in the app's `TokenStore`.
 //!
@@ -101,8 +100,8 @@ pub use change::{
 };
 pub use checks::{AppCheckError, AppChecks};
 pub use device::{
-    AccountStatus, DeviceFailure, DeviceRecord, SeenAccount, SeenKeyState, accept_plain,
-    check_device_record, seen_account, update_device_record,
+    AccountStatus, DeviceFailure, DeviceRecord, SeenAccount, SeenKeyState, check_device_record,
+    seen_account, update_device_record,
 };
 pub use document::{
     AndroidSection, DocumentHeader, DroppedValue, LostValues, OverwriteWarning, Platform,

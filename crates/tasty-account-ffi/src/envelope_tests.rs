@@ -388,7 +388,6 @@ fn the_device_record_notices_old_and_plain_states() {
         (seen(Plain, 2, 6), rollback(3, 2, Plain), true),
         (seen(Encrypted, 3, 4), slot, true),
         (seen(Plain, 3, 6), DeviceFailure::PlainInSameEpoch, false),
-        (seen(Plain, 4, 6), DeviceFailure::PlainDowngrade, false),
     ] {
         let error = check(seen.clone()).unwrap_err();
         assert_eq!(error, failure);
@@ -415,16 +414,24 @@ fn the_device_record_notices_old_and_plain_states() {
         assert_eq!(error.to_string(), core_error.to_string());
     }
 
-    // A downgrade is never recorded without the user's word.
+    // A password turned off elsewhere is taken over without a question.
+    let off = seen(Plain, 4, 6);
+    assert_eq!(check(off.clone()), Ok(AccountStatus::PasswordTurnedOff));
+    let accepted = update_device_record(Some(record.clone()), off.clone()).unwrap();
     assert_eq!(
-        update_device_record(Some(record.clone()), seen(Plain, 4, 6)),
-        Err(DeviceFailure::PlainDowngrade)
+        accepted,
+        Some(DeviceRecord {
+            mode: Plain,
+            key_epoch: 4,
+            generations: vec![Some(6), None, None],
+        })
     );
-    // The user can confirm only a plain state with a newer epoch.
-    let accepted = accept_plain(Some(record.clone()), seen(Plain, 4, 6)).unwrap();
-    assert_eq!(accepted.unwrap().mode, Plain);
     assert_eq!(
-        accept_plain(Some(record.clone()), seen(Plain, 3, 6)),
+        check_device_record(accepted, off),
+        Ok(AccountStatus::SameKeys)
+    );
+    assert_eq!(
+        update_device_record(Some(record.clone()), seen(Plain, 3, 6)),
         Err(DeviceFailure::PlainInSameEpoch)
     );
 

@@ -49,24 +49,28 @@ pub enum AccountStatus {
     /// Another device changed the key state. The data key on this device is outdated; in encrypted
     /// mode the user has to type the password again.
     KeysChanged,
+    /// The account was encrypted and is now plain in a newer key epoch: the user turned the sharing
+    /// password off on another device, or this device did. Accept it without a question or a
+    /// warning. The next save is plain.
+    ///
+    /// The data key on this device has no use any more, so the app can delete it. Delete it before
+    /// storing the record of [`DeviceRecord::update`]: compared with the new record, the same answer
+    /// is [`SameKeys`](Self::SameKeys).
+    PasswordTurnedOff,
 }
 
 /// Why an answer of the Hub must not be used. Stop loading and saving, and tell the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DeviceAlert {
-    /// The account was encrypted and the Hub now says it is plain. Continue only after the user
-    /// confirms that they turned the password off, with [`DeviceRecord::accept_plain`].
-    PlainDowngrade,
     /// The account was encrypted and the Hub now says it is plain in the same key epoch. Turning the
-    /// password off always raises the epoch, so the user cannot confirm this.
+    /// password off always raises the epoch, so this is not accepted.
     ///
     /// There is one honest way to get here: the Hub was restored from a backup with an older epoch,
     /// and another device then turned the password off and reached the epoch in this record. It is
     /// refused all the same, because it looks like a lying server. Changing the key state on another
-    /// device until its epoch is above the one in this record resolves it: the answer then is
-    /// [`PlainDowngrade`](Self::PlainDowngrade), which the user can confirm, or an encrypted state
-    /// with new keys. If a slot generation is still below the record, the answer is
+    /// device until its epoch is above the one in this record resolves it: the answer is then
+    /// accepted, plain or encrypted. If a slot generation is still below the record, the answer is
     /// [`SlotRollback`](Self::SlotRollback) first, and the user gets past it by confirming that the
     /// record is forgotten.
     PlainInSameEpoch,
@@ -98,7 +102,6 @@ pub enum DeviceAlert {
 impl fmt::Display for DeviceAlert {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::PlainDowngrade => f.write_str("the account is no longer encrypted"),
             Self::PlainInSameEpoch => {
                 f.write_str("the account is no longer encrypted, but its key epoch is the same")
             }
@@ -138,8 +141,8 @@ impl DeviceAlert {
     /// the warning, the app deletes the [`DeviceRecord`] and checks the answer again with no
     /// record, like a device that sees the account for the first time.
     ///
-    /// That also gives up the protection against a downgrade. The warning therefore has to say when
-    /// the state to accept is plain: the `mode` of the alert. With
+    /// Nothing tells afterwards that the account was encrypted. The warning therefore has to say
+    /// when the state to accept is plain: the `mode` of the alert. With
     /// [`KeyStateMissing`](Self::KeyStateMissing) there is no mode yet, and the next save is a first
     /// write that chooses one.
     pub const fn can_forget_record(&self) -> bool {
@@ -147,7 +150,7 @@ impl DeviceAlert {
             Self::KeyEpochRollback { .. } | Self::SlotRollback { .. } | Self::KeyStateMissing => {
                 true
             }
-            Self::PlainDowngrade | Self::PlainInSameEpoch => false,
+            Self::PlainInSameEpoch => false,
         }
     }
 }
@@ -159,47 +162,16 @@ impl DeviceRecord {
     /// [`AccountStatus::Unused`] and any other is [`AccountStatus::FirstSeen`]. With a record, a
     /// missing key state is reported first. Then the first of these that applies is reported:
     ///
-    /// 1. An older key epoch. [`DeviceRecord::accept_plain`] does not get past it; it is accepted
-    ///    only by forgetting the record ([`DeviceAlert::can_forget_record`]). So it comes before a
-    ///    downgrade, which the user could confirm without learning that the state is old.
-    /// 2. A downgrade from an encrypted record to a plain state in the same key epoch, which is not
-    ///    accepted at all. It comes before the slots, because an older slot would let the user
-    ///    forget the record.
+    /// 1. An older key epoch, accepted only by forgetting the record
+    ///    ([`DeviceAlert::can_forget_record`]).
+    /// 2. A plain state in the same key epoch as an encrypted record, which is not accepted at all.
+    ///    It comes before the slots, because an older slot would let the user forget the record.
     /// 3. An older generation of a slot, accepted only by forgetting the record as well.
-    /// 4. A downgrade from an encrypted record to a plain state in a newer key epoch, which the user
-    ///    can confirm.
     ///
-    /// A plain state is not a downgrade when the record is plain as well.
+    /// A plain state in a newer key epoch than an encrypted record is accepted as
+    /// [`AccountStatus::PasswordTurnedOff`]. A Hub that lies about it cannot be told from a user who
+    /// turned the password off, so the app shows whether the account is encrypted.
     pub fn check(record: Option<&Self>, seen: &SeenAccount) -> Result<AccountStatus, DeviceAlert> {
-        let status = Self::check_age(record, seen)?;
-        match (record, seen.key_state) {
-            (Some(record), Some((Mode::Plain, _))) if record.mode == Mode::Encrypted => {
-                Err(DeviceAlert::PlainDowngrade)
-            }
-            _ => Ok(status),
-        }
-    }
-
-    /// Checks like [`DeviceRecord::check`] and returns the record to keep from now on. It is `None`
-    /// only for an account without a key state.
-    pub fn update(record: Option<&Self>, seen: &SeenAccount) -> Result<Option<Self>, DeviceAlert> {
-        Self::check(record, seen)?;
-        Ok(Self::merge(record, seen))
-    }
-
-    /// Like [`DeviceRecord::update`], but accepts that the account is now plain. Call it only after
-    /// the user confirmed that the password was turned off, or after this device turned it off
-    /// itself. An old state and a plain state in the same key epoch are still refused.
-    pub fn accept_plain(
-        record: Option<&Self>,
-        seen: &SeenAccount,
-    ) -> Result<Option<Self>, DeviceAlert> {
-        Self::check_age(record, seen)?;
-        Ok(Self::merge(record, seen))
-    }
-
-    /// Everything but the downgrade that the user can confirm.
-    fn check_age(record: Option<&Self>, seen: &SeenAccount) -> Result<AccountStatus, DeviceAlert> {
         let Some(record) = record else {
             return Ok(match seen.key_state {
                 None => AccountStatus::Unused,
@@ -232,11 +204,21 @@ impl DeviceRecord {
                 });
             }
         }
-        Ok(if (mode, received) == (record.mode, record.key_epoch) {
-            AccountStatus::SameKeys
-        } else {
-            AccountStatus::KeysChanged
+        Ok(match (record.mode, mode) {
+            (Mode::Encrypted, Mode::Plain) => AccountStatus::PasswordTurnedOff,
+            _ if (mode, received) == (record.mode, record.key_epoch) => AccountStatus::SameKeys,
+            _ => AccountStatus::KeysChanged,
         })
+    }
+
+    /// Checks like [`DeviceRecord::check`] and returns the record to keep from now on. It is `None`
+    /// only for an account without a key state.
+    ///
+    /// The status of [`DeviceRecord::check`] is lost once the new record is stored, so look at it
+    /// first: it tells when to ask for the password and when to delete the data key.
+    pub fn update(record: Option<&Self>, seen: &SeenAccount) -> Result<Option<Self>, DeviceAlert> {
+        Self::check(record, seen)?;
+        Ok(Self::merge(record, seen))
     }
 
     /// The record after an accepted answer. Slots that were not asked for keep their generation.

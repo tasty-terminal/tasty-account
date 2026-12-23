@@ -1,4 +1,5 @@
-//! What a device remembers about an account, to notice an old state or a lost encryption.
+//! What a device remembers about an account, to notice an old state, changed keys and a password
+//! that was turned off.
 
 use std::fmt;
 use std::sync::Arc;
@@ -53,21 +54,25 @@ pub enum AccountStatus {
     /// Another device changed the key state. The data key on this device is outdated; in encrypted
     /// mode the user has to type the password again.
     KeysChanged,
+    /// The account was encrypted and is now plain in a newer key epoch: the user turned the sharing
+    /// password off on another device, or this device did. Accept it without a question or a
+    /// warning. The next save is plain.
+    ///
+    /// The data key on this device has no use any more, so the app can delete it. Delete it before
+    /// storing the new record: compared with that one, the same answer is `SameKeys`.
+    PasswordTurnedOff,
 }
 
 crate::same_variants!(core::AccountStatus => AccountStatus {
-    Unused, FirstSeen, SameKeys, KeysChanged,
+    Unused, FirstSeen, SameKeys, KeysChanged, PasswordTurnedOff,
 });
 
 /// Why an answer of the Hub must not be used. Stop loading and saving, and tell the user.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
 #[uniffi::export(Display)]
 pub enum DeviceFailure {
-    /// The account was encrypted and the Hub now says it is plain. Continue only after the user
-    /// confirms that they turned the password off, with [`accept_plain`].
-    PlainDowngrade,
-    /// The same without a newer key epoch. Turning the password off always raises the epoch, so
-    /// the user cannot confirm this.
+    /// The account was encrypted and the Hub now says it is plain in the same key epoch. Turning
+    /// the password off always raises the epoch, so this is not accepted.
     PlainInSameEpoch,
     /// This device has seen a key state and the Hub now says there is none.
     KeyStateMissing,
@@ -108,8 +113,8 @@ impl DeviceFailure {
     /// Whether the app may offer to forget the record of this account.
     ///
     /// After the user confirms the warning, delete the record and check the answer again without
-    /// one. That gives up the protection against a downgrade, so the warning has to say when the
-    /// `mode` to accept is plain.
+    /// one. Nothing tells afterwards that the account was encrypted, so the warning has to say when
+    /// the `mode` to accept is plain.
     pub fn can_forget_record(&self) -> bool {
         self.to_core()
             .is_some_and(|alert| alert.can_forget_record())
@@ -121,7 +126,6 @@ impl DeviceFailure {
     fn to_core(&self) -> Option<core::DeviceAlert> {
         use core::DeviceAlert as A;
         Some(match *self {
-            Self::PlainDowngrade => A::PlainDowngrade,
             Self::PlainInSameEpoch => A::PlainInSameEpoch,
             Self::KeyStateMissing => A::KeyStateMissing,
             Self::KeyEpochRollback {
@@ -153,7 +157,6 @@ impl From<core::DeviceAlert> for DeviceFailure {
     fn from(alert: core::DeviceAlert) -> Self {
         use core::DeviceAlert as A;
         match alert {
-            A::PlainDowngrade => Self::PlainDowngrade,
             A::PlainInSameEpoch => Self::PlainInSameEpoch,
             A::KeyStateMissing => Self::KeyStateMissing,
             A::KeyEpochRollback {
@@ -232,6 +235,9 @@ pub fn check_device_record(
 
 /// Checks like [`check_device_record`] and returns the record to keep from now on. Null only for
 /// an account without a key state.
+///
+/// The status of [`check_device_record`] is lost once the new record is stored, so look at it
+/// first: it tells when to ask for the password and when to delete the data key.
 #[uniffi::export]
 pub fn update_device_record(
     record: Option<DeviceRecord>,
@@ -239,18 +245,6 @@ pub fn update_device_record(
 ) -> Result<Option<DeviceRecord>, DeviceFailure> {
     let record = record.map(|record| record.to_core()).transpose()?;
     let kept = core::DeviceRecord::update(record.as_ref(), &seen.to_core()?)?;
-    Ok(kept.map(Into::into))
-}
-
-/// Like [`update_device_record`], but accepts that the account is now plain. Call it only after
-/// the user confirmed that the password was turned off, or after this device turned it off itself.
-#[uniffi::export]
-pub fn accept_plain(
-    record: Option<DeviceRecord>,
-    seen: SeenAccount,
-) -> Result<Option<DeviceRecord>, DeviceFailure> {
-    let record = record.map(|record| record.to_core()).transpose()?;
-    let kept = core::DeviceRecord::accept_plain(record.as_ref(), &seen.to_core()?)?;
     Ok(kept.map(Into::into))
 }
 

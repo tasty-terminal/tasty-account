@@ -1,11 +1,11 @@
 //! Changes of the key state, the commit check and the limits of a slot.
 
 use tasty_account_envelope::{
-    AccountId, AccountSnapshot, CommitCheck, DataKey, Error, Generation, KeyChange, KeyEpoch,
-    KeyState, MAX_COUNTER, MAX_DOCUMENT_LEN, MAX_KEY_STATE_LEN, MAX_SLOT_LEN, Mode, NewMode,
-    OsRandom, Password, RandomError, RandomSource, RecoveryKey, SlotContext, SlotKey, SlotNumber,
-    SlotSnapshot, change_password, disable_password, enable_password, first_write, open_slot,
-    renew_recovery_key, seal_slot, start_over,
+    AccountId, AccountSnapshot, AccountStatus, CommitCheck, DataKey, DeviceRecord, Error,
+    Generation, KeyChange, KeyEpoch, KeyState, MAX_COUNTER, MAX_DOCUMENT_LEN, MAX_KEY_STATE_LEN,
+    MAX_SLOT_LEN, Mode, NewMode, OsRandom, Password, RandomError, RandomSource, RecoveryKey,
+    SeenAccount, SlotContext, SlotKey, SlotNumber, SlotSnapshot, change_password, disable_password,
+    enable_password, first_write, open_slot, renew_recovery_key, seal_slot, start_over,
 };
 
 const ACCOUNT: AccountId = AccountId::from_bytes([7; 16]);
@@ -92,6 +92,14 @@ impl Hub {
             let bytes = self.slots[usize::from(slot.get()) - 1].1.as_ref()?;
             Some(open_slot(key, &self.context(slot), bytes).unwrap())
         })
+    }
+
+    fn seen(&self) -> SeenAccount {
+        let generations = self
+            .slots
+            .each_ref()
+            .map(|(generation, _)| Some(*generation));
+        SeenAccount::new(self.key_state.as_ref(), generations)
     }
 
     fn check(&self, change: &KeyChange) -> CommitCheck {
@@ -199,6 +207,50 @@ fn turning_the_password_on_and_off() {
     assert_eq!(hub.key_state.as_ref().unwrap().mode(), Mode::Plain);
     assert_eq!(hub.key_state.as_ref().unwrap().key_epoch(), epoch(3));
     assert_eq!(hub.documents(SlotKey::Plain), contents());
+}
+
+#[test]
+fn a_device_follows_a_password_turned_off_and_on_elsewhere() {
+    let (mut hub, first) = encrypted();
+    let old_key = data_key(&first);
+    let record = DeviceRecord::update(None, &hub.seen()).unwrap().unwrap();
+
+    // Another device turns the password off. This one takes it over without a question.
+    let off = disable_password(&hub.snapshot(), old_key).unwrap();
+    hub.commit(&off);
+    let status = DeviceRecord::check(Some(&record), &hub.seen()).unwrap();
+    assert_eq!(status, AccountStatus::PasswordTurnedOff);
+    let record = DeviceRecord::update(Some(&record), &hub.seen())
+        .unwrap()
+        .unwrap();
+    assert_eq!((record.mode, record.key_epoch), (Mode::Plain, epoch(2)));
+    assert_eq!(hub.documents(SlotKey::Plain), contents());
+
+    // Its next save is plain.
+    hub.save(SlotKey::Plain, SlotNumber::One, b"one");
+    let bytes = hub.slots[0].1.as_deref().unwrap();
+    assert_eq!(bytes, b"TSP1\x01one");
+    let record = DeviceRecord::update(Some(&record), &hub.seen())
+        .unwrap()
+        .unwrap();
+
+    // The password is turned on again, with new keys.
+    let on = enable_password(&hub.snapshot(), &password(), &mut OsRandom).unwrap();
+    hub.commit(&on);
+    let status = DeviceRecord::check(Some(&record), &hub.seen()).unwrap();
+    assert_eq!(status, AccountStatus::KeysChanged);
+    let record = DeviceRecord::update(Some(&record), &hub.seen())
+        .unwrap()
+        .unwrap();
+    assert_eq!((record.mode, record.key_epoch), (Mode::Encrypted, epoch(3)));
+    let key = unlock(&hub, &password()).unwrap();
+    assert_ne!(key.as_bytes(), old_key.as_bytes());
+    let mut expected = contents();
+    expected[0] = Some(b"one".to_vec());
+    assert_eq!(hub.documents(SlotKey::Encrypted(&key)), expected);
+    hub.save(SlotKey::Encrypted(&key), SlotNumber::One, b"again");
+    let status = DeviceRecord::check(Some(&record), &hub.seen()).unwrap();
+    assert_eq!(status, AccountStatus::SameKeys);
 }
 
 #[test]
