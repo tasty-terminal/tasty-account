@@ -62,6 +62,19 @@ jobs:
         run: scripts/check.sh lint
       - name: test
         run: scripts/check.sh test --no-fail-fast
+      # Generates the Kotlin bindings of tasty-account-ffi and compiles and runs them with the Kotlin
+      # compiler and JNA pinned in scripts/install-kotlinc.sh (docs/dev-guide/ci.md). Java is on the runner.
+      - name: install-kotlinc self-test
+        if: runner.os == 'Linux'
+        run: bash scripts/install-kotlinc.sh --self-test
+      - name: Install kotlinc
+        if: runner.os == 'Linux'
+        run: |
+          home=$(PREFIX="$RUNNER_TEMP/kotlinc" bash scripts/install-kotlinc.sh | tail -n 1)
+          echo "FFI_KOTLIN_HOME=$home" >> "$GITHUB_ENV"
+      - name: ffi-bindgen
+        if: runner.os == 'Linux'
+        run: scripts/check.sh ffi-bindgen
 
   repo-checks:
     name: shellcheck, no-app-deps

@@ -1,0 +1,5 @@
+# Names of the generated bindings (docs/spec/crates.md). Library mode reads this file from the crate
+# root, so an app's generation uses the name without overriding it. No cdylib_name: the generated
+# code loads the library it was generated from.
+[bindings.kotlin]
+package_name = "uniffi.tasty_account"

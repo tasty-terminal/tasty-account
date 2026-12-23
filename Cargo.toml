@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/*"]
+# The test-only cdylib of the bindings sits under its crate.
+members = ["crates/*", "crates/tasty-account-ffi/link-test"]
 resolver = "3"
 
 [workspace.package]
@@ -28,6 +29,9 @@ serde_json = { version = "1.0.157", default-features = false, features = ["std"]
 sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
 toml_edit = { version = "0.22.27", default-features = false, features = ["display", "parse"] }
 unicode-normalization = { version = "0.1.26", default-features = false }
+# The exact version every UniFFI crate and the generator of an app use (docs/spec/crates.md). Without
+# default features: `cargo-metadata` is for the generator only.
+uniffi = { version = "=0.32.2", default-features = false }
 url = "2"
 uuid = { version = "1", default-features = false, features = ["std"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }

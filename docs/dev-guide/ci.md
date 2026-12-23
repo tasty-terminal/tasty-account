@@ -7,7 +7,7 @@
 | 잡 | 러너 | 단계 |
 |---|---|---|
 | `fmt` | `ubuntu-latest` | `scripts/check.sh fmt` |
-| `clippy-test` | `ubuntu-latest`·`macos-latest`·`windows-latest` (`fail-fast: false`) | `scripts/check.sh lint`, `scripts/check.sh test --no-fail-fast` |
+| `clippy-test` | `ubuntu-latest`·`macos-latest`·`windows-latest` (`fail-fast: false`) | `scripts/check.sh lint`, `scripts/check.sh test --no-fail-fast`. `ubuntu-latest`는 이어서 kotlinc 설치(`scripts/install-kotlinc.sh`, 그 전에 `--self-test`)와 `scripts/check.sh ffi-bindgen`(아래 "바인딩 생성 검사") |
 | `repo-checks` | `ubuntu-latest` | `scripts/check.sh shell`, `scripts/check.sh no-app-deps` |
 | `deny` | `ubuntu-latest` | `scripts/check.sh deny` |
 | `mobile-android` | `ubuntu-latest` | Android target 둘 추가, NDK 설치(`scripts/install-ndk.sh`, 그 전에 `--self-test`), `scripts/check.sh mobile-check aarch64-linux-android`, `scripts/check.sh mobile-check x86_64-linux-android`(아래 "모바일 cross check") |
@@ -22,9 +22,20 @@
 - `no-app-deps`는 `cargo metadata`를 읽어 앱 레포를 가리키는 git 의존과 이 workspace 밖을 가리키는 path 의존이 없는지 본다. 앱 레포는 저장소 이름이 `tasty`나 `tasty-android`인지로 판정한다. 호스트와 소유자는 가리지 않고 로컬 저장소(`git+file`)도 같다. 위반을 알릴 때는 주소의 사용자 정보와 쿼리를 빼고 호스트와 저장소 경로만 보인다. 판정 전에 고정 사례로 자체 시험을 돈다. 규칙은 [크레이트 구성](../spec/crates.md#의존-방향)에 있다.
 - `deny`는 `deny.toml`로 라이선스, 금지 의존, 출처를 본다. 보안 공지(advisories)는 보지 않는다. 커밋과 무관하게 새 공지로 실패할 수 있기 때문이다. cargo-deny는 잡에 적은 고정 판을 받아 SHA-256을 대조한다.
 
+## 바인딩 생성 검사
+
+`scripts/check.sh ffi-bindgen`은 판정 자체 시험 뒤 `scripts/check-ffi-bindgen.sh`를 돌린다. 앱이 하는 것과 같이 `tasty-account-ffi`를 rlib으로 링크한 시험용 cdylib(`crates/tasty-account-ffi/link-test`)을 만들고, 그 라이브러리 하나에서 고정 판 생성기로 Kotlin을 만든다. 생성물은 커밋하지 않는다.
+
+- 두 네임스페이스의 Kotlin 파일, 패키지 이름, 불러올 라이브러리 이름, 앱이 구현하는 콜백의 선언을 본다.
+- 라이브러리의 동적 심벌 표에 두 크레이트의 export가 정의되어 있는지 본다.
+- 생성된 Kotlin을 컴파일한다. 이름이 Kotlin의 내장 이름과 부딪치면 여기서 실패한다. 생성 코드가 `java.lang.ref.Cleaner`를 쓰므로 Java 9 이상이 필요하다.
+- 컴파일한 Kotlin을 JVM에서 실행한다. `link-test/kotlin/LongWaits.kt`가 로컬 HTTP 서버를 상대로 칸을 저장하고, Hub가 준 대기 시간이 2^63초를 넘어도 오류와 다음 단계가 Kotlin에 닿는지 본다.
+- 컴파일러는 Kotlin 2.4.21, JNA는 5.19.1이다. `scripts/install-kotlinc.sh`가 받아 고정한 해시와 대조한다. 컴파일러는 GitHub 릴리스의 SHA-256을, JNA jar는 Maven Central의 SHA-1과 같은 jar를 받아 잰 SHA-256을 쓴다. 판은 [tasty-network](https://github.com/tasty-terminal/tasty-network)와 같고 함께 올린다.
+- 로컬에서는 `bash scripts/install-kotlinc.sh`를 한 번 돌린 뒤 부른다. 다른 자리에 설치했으면 `FFI_KOTLIN_HOME`으로 그 폴더를 준다.
+
 ## 모바일 cross check
 
-`mobile-android` 잡이 target마다 `scripts/check.sh mobile-check <target>`을 부른다. 단계는 `cargo check --locked --target <target> -p tasty-account-ffi --lib`를 돌린다. Tasty Android가 싣는 크레이트가 `tasty-account-ffi`이므로 그 의존까지 함께 검사된다.
+`mobile-android` 잡이 target마다 `scripts/check.sh mobile-check <target>`을 부른다. 단계는 `cargo check --locked --target <target> -p tasty-account-ffi --lib`를 돌린다. Tasty Android가 싣는 크레이트가 `tasty-account-ffi`이므로 그 의존까지 함께 검사된다. 의존의 빌드 스크립트도 돌므로 `aws-lc-sys`의 C 코드는 NDK로 실제로 컴파일된다.
 
 - target은 `aarch64-linux-android`와 `x86_64-linux-android`이고 API 수준은 29다.
 - target의 std(`rustup target add`)나 NDK(`ANDROID_NDK_ROOT` 또는 `ANDROID_NDK_HOME`)가 없으면 그 target을 건너뛰고 `mobile-check: target 없음 — 건너뛴 target: …` 한 줄을 남긴다. 로컬에서는 종료 코드 0이다. 잡은 `MOBILE_CHECK_REQUIRE=1`을 주므로 건너뛰기가 실패다.

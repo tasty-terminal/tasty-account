@@ -11,6 +11,9 @@
 #   scripts/check.sh no-app-deps    판정 자체 시험 뒤 tasty·tasty-android 레포 크레이트 의존 없음
 #                                   (scripts/check-no-app-deps.sh, python3 필요)
 #   scripts/check.sh deny           cargo deny의 licenses·bans·sources (deny.toml). cargo-deny가 필요하고 all에 없다
+#   scripts/check.sh ffi-bindgen    판정 자체 시험 뒤 tasty-account-ffi의 Kotlin 바인딩 생성·심벌·컴파일·실행 검사
+#                                   (scripts/check-ffi-bindgen.sh). python3, nm, java 9 이상, 고정 판 kotlinc
+#                                   (scripts/install-kotlinc.sh)가 필요하고 all에 없다. Linux·macOS에서만 돈다
 #   scripts/check.sh mobile-check <target>…
 #                                   target마다 tasty-account-ffi와 그 의존을 cargo check --lib한다.
 #                                   target: aarch64-linux-android, x86_64-linux-android. target의 std나 NDK가 없으면
@@ -48,6 +51,12 @@ cmd_no_app_deps() {
 }
 # advisories는 커밋과 무관하게 새 공지로 실패하므로 여기서 보지 않는다(docs/dev-guide/ci.md).
 cmd_deny() { run cargo deny --locked --workspace check licenses bans sources; }
+
+# 바인딩 생성 검사(docs/dev-guide/ci.md "바인딩 생성 검사").
+cmd_ffi_bindgen() {
+    run bash scripts/check-ffi-bindgen.sh --self-test
+    run bash scripts/check-ffi-bindgen.sh
+}
 
 # 모바일 cross check(docs/dev-guide/ci.md "모바일 cross check").
 MOBILE_TARGETS=(aarch64-linux-android x86_64-linux-android)
@@ -172,6 +181,7 @@ case "$sub" in
     shell) cmd_shell ;;
     no-app-deps) cmd_no_app_deps ;;
     deny) cmd_deny ;;
+    ffi-bindgen) cmd_ffi_bindgen ;;
     mobile-check) cmd_mobile_check "$@" ;;
     -h | --help | help)
         # 맨 위 주석 묶음(첫 줄의 shebang 다음부터 주석이 아닌 첫 줄 앞까지)을 찍는다.

@@ -6,7 +6,7 @@ All crates share one workspace version and are not published to crates.io. Consu
 
 ## Unreleased
 
-This is the specification, the document crate, the envelope crate and the Hub client. `tasty-account-ffi` is empty and exports nothing yet.
+This is the specification, the document crate, the envelope crate, the Hub client and the bindings for Android.
 
 ### Document
 
@@ -23,4 +23,4 @@ This is the specification, the document crate, the envelope crate and the Hub cl
 - `tasty-account-envelope`: sealing and opening save slots, the data key with its password and recovery key locks, the account key state and its changes, the checks against a device record, and test vectors.
 - `tasty-account-hub`: app login with PKCE (desktop loopback receiver and Android redirect URI), token refresh and revocation, and the save slot requests with outcome types for conflicts, retries and lost responses.
 - `tasty-account-envelope` and `tasty-account-hub` refuse JSON with the object key `$serde_json::private::RawValue` or `$serde_json::private::Number` at any depth, so the `raw_value` and `arbitrary_precision` features of `serde_json` elsewhere in a build do not make them read such an object as another value.
-- Empty crate `tasty-account-ffi`.
+- `tasty-account-ffi`: UniFFI bindings (namespace `tasty_account`) of the settings document with the sections Android has, the envelope, and the Hub login and save slots, for an app that links the crate as an rlib.

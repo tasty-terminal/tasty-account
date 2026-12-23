@@ -8,5 +8,22 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[lib]
+# lib: the rlib an app's own cdylib links (docs/spec/crates.md). An app does not ship a library of
+# this crate, so there is no cdylib or staticlib here; link-test has the one the generation check
+# reads.
+crate-type = ["lib"]
+
+[dependencies]
+tasty-account-doc = { path = "../tasty-account-doc" }
+tasty-account-envelope = { path = "../tasty-account-envelope" }
+tasty-account-hub = { path = "../tasty-account-hub" }
+uniffi.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+serde_json.workspace = true
+
 [lints]
 workspace = true
