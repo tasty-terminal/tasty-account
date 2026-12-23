@@ -6,7 +6,7 @@ use tasty_account_hub::{
     MAX_PAYLOAD_BYTES, NextStep, ProblemCode, SlotId, SlotReplacement, SlotSave, TransientKind,
 };
 
-use crate::server::{ACCOUNT, Reply, TestServer, access, json, problem};
+use crate::server::{ACCOUNT, Reply, TestServer, access, json, problem, rate_limited};
 
 fn slot(n: u8) -> SlotId {
     SlotId::new(n).unwrap()
@@ -479,6 +479,22 @@ fn overload_and_lost_responses_are_transient() {
     assert_eq!(next(), NextStep::RetryLater { after });
     let confirm = NextStep::ConfirmOutcome { after: None };
     assert_eq!([next(), next(), next()], [confirm; 3]);
+}
+
+#[test]
+fn a_rate_limit_needs_no_readable_body() {
+    let (replies, waits): (Vec<_>, Vec<_>) = rate_limited().into_iter().unzip();
+    let server = TestServer::script(replies);
+    let client = server.client();
+    for after in waits {
+        let error = client.overview(&access()).unwrap_err();
+        assert_eq!(error.next_step(), NextStep::RetryLater { after });
+        let ApiError::Transient(t) = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!((t.kind, t.status), (TransientKind::RateLimited, Some(429)));
+        assert_eq!(t.retry_after, after);
+    }
 }
 
 #[test]

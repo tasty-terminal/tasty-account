@@ -188,6 +188,33 @@ pub fn retry_after(status: u16, seconds: u64) -> Reply {
     }
 }
 
+/// The answers with status 429 that the Hub or something in front of it can give, each with the wait
+/// its `Retry-After` asks for.
+pub fn rate_limited() -> Vec<(Reply, Option<Duration>)> {
+    let bodies = [
+        "",
+        "<html><body>Too Many Requests</body></html>",
+        r#"{"type":"about:blank","title":"Too Many Requests","status":429}"#,
+        r#"{"type":"about:blank","title":"T","status":429,"code":"rate_limited"}"#,
+        r#"{"error":"invalid_grant"}"#,
+    ];
+    let mut replies = Vec::new();
+    for body in bodies {
+        for wait in [None, Some(12)] {
+            let reply = Reply::Send {
+                status: 429,
+                headers: wait
+                    .map(|s: u64| ("Retry-After", s.to_string()))
+                    .into_iter()
+                    .collect(),
+                body: body.to_owned(),
+            };
+            replies.push((reply, wait.map(Duration::from_secs)));
+        }
+    }
+    replies
+}
+
 pub fn access() -> AccessToken {
     AccessToken::new("access-1".into())
 }

@@ -5,7 +5,7 @@ use tasty_account_hub::{
     OAuthErrorCode, RefreshToken, TokenError, TransientKind,
 };
 
-use crate::server::{ACCOUNT, Reply, TestServer, json, tokens_json};
+use crate::server::{ACCOUNT, Reply, TestServer, json, rate_limited, tokens_json};
 
 const REDIRECT: &str = "io.github.tasty-terminal.tasty:/hub-auth";
 
@@ -160,6 +160,18 @@ fn other_failures_are_transient() {
     let t = transient(refresh(&server));
     assert_eq!(t.kind, TransientKind::ResponseLost);
     assert!(t.outcome_unknown());
+}
+
+#[test]
+fn a_rate_limit_of_a_token_request_needs_no_readable_body() {
+    let (replies, waits): (Vec<_>, Vec<_>) = rate_limited().into_iter().unzip();
+    let server = TestServer::script(replies);
+    for after in waits {
+        let t = transient(refresh(&server));
+        assert_eq!((t.kind, t.status), (TransientKind::RateLimited, Some(429)));
+        assert_eq!(t.retry_after, after);
+        assert!(!t.outcome_unknown());
+    }
 }
 
 #[test]
