@@ -27,6 +27,7 @@ This is the specification, the document crate, the envelope crate, the Hub clien
 - The `type` of a Problem Details error is always `about:blank`. Apps tell the errors apart by `code`.
 - A 429 answer may have no body, or a body without a `code`. The client reports it as a rate limit from the status and `Retry-After` alone.
 - The `state` of an authorization request has 43 to 512 characters of unpadded Base64url. The client sends 43.
+- The approval page of the Hub must tell the user not to approve a login they did not start in the app. On Android another app can register the same redirect scheme and start a login that looks like one of Tasty Android.
 - `tasty-account-envelope` and `tasty-account-hub` refuse JSON with the object key `$serde_json::private::RawValue` or `$serde_json::private::Number` at any depth, so the `raw_value` and `arbitrary_precision` features of `serde_json` elsewhere in a build do not make them read such an object as another value.
 - `tasty-account-ffi`: UniFFI bindings (namespace `tasty_account`) of the settings document with the sections Android has, the envelope, and the Hub login and save slots, for an app that links the crate as an rlib.
 - `tasty-account-ffi` has the Cargo feature `hub`, on by default. Without it the bindings of the Hub login and save slots are left out, and `tasty-account-hub` and its HTTP and TLS crates are not built. The bindings of the document and the envelope are the same either way.
