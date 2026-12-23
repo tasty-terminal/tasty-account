@@ -22,6 +22,7 @@ hkdf = { version = "0.13.0", default-features = false }
 hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
+toml_edit = { version = "0.22.27", default-features = false, features = ["display", "parse"] }
 unicode-normalization = { version = "0.1.26", default-features = false }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
