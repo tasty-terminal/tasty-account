@@ -31,6 +31,7 @@ mod change;
 mod device;
 mod error;
 mod ids;
+mod json;
 mod key_state;
 mod keys;
 mod password;

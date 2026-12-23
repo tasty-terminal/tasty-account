@@ -35,6 +35,7 @@ mod api;
 mod client;
 mod error;
 mod hub_url;
+mod json;
 mod login;
 mod loopback;
 mod secret;

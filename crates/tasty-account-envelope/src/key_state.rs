@@ -4,6 +4,7 @@ use serde_json::{Map, Value};
 
 use crate::error::Error;
 use crate::ids::{AccountId, KeyEpoch, Mode};
+use crate::json::has_special_key;
 use crate::keys::{DataKey, WrappedKey};
 use crate::password::{self, KdfParams, Password};
 use crate::random::RandomSource;
@@ -187,10 +188,14 @@ impl EncryptedKeyState {
     }
 }
 
-/// Checks the size before parsing: the text comes from the server.
+/// Checks the size before parsing: the text comes from the server. Refuses objects that `serde_json`
+/// could replace by something else, so the value is always that of the text.
 pub(crate) fn parse_json(json: &str) -> Result<Value, Error> {
     if json.len() > MAX_KEY_STATE_LEN {
         return Err(Error::KeyStateTooLarge);
+    }
+    if has_special_key(json.as_bytes()) {
+        return Err(Error::InvalidKeyState("key_state"));
     }
     serde_json::from_str(json).map_err(|_| Error::InvalidKeyState("key_state"))
 }

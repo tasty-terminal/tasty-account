@@ -6,6 +6,7 @@
 
 - 주소는 Hub 주소(예: `https://hub.example.test`) 뒤에 아래 경로를 붙인 것이다. HTTPS만 쓴다. 개발용으로 루프백 주소의 HTTP만 예외다. `http://localhost`도 받되 앱은 이 이름을 루프백 주소로만 연결한다.
 - 요청과 응답 본문은 따로 적지 않으면 UTF-8 JSON이고, 필드 이름은 snake_case다. 모르는 응답 필드는 무시한다.
+- JSON 객체의 키로 `"$serde_json::private::RawValue"`와 `"$serde_json::private::Number"`를 쓰지 않는다. 앱의 구현 라이브러리가 그 객체를 다른 값으로 바꿔 읽을 수 있는 특수 키다. `key_state` 안을 포함해 응답의 어느 깊이에서든 이 키 중 하나가 있으면 앱은 읽을 수 없는 응답으로 다룬다.
 - 앱 토큰으로 부른 응답에서는 값이 `null`인 필드도 빼지 않고 보낸다. `key_state`나 `payload` 필드가 없으면 앱은 `null`로 보지 않고 읽을 수 없는 응답으로 다룬다.
 - 바이트는 채움이 있는 표준 Base64다. 시각은 RFC 3339 UTC다. UUID는 소문자 하이픈 표기다.
 - 앱은 `Authorization: Bearer <access_token>`으로 부른다. Bearer가 있는 요청은 토큰으로만 판단한다. 토큰이 틀려도 쿠키 인증으로 넘어가지 않는다.

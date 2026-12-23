@@ -20,5 +20,9 @@ sha2.workspace = true
 unicode-normalization.workspace = true
 zeroize.workspace = true
 
+[dev-dependencies]
+# As in an app that turns the feature on for the whole build. Tests check that it changes nothing.
+serde_json = { workspace = true, features = ["raw_value"] }
+
 [lints]
 workspace = true

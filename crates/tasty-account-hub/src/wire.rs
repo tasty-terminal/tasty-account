@@ -8,6 +8,8 @@ use serde::de::{Deserialize, DeserializeOwned, Deserializer, IgnoredAny, MapAcce
 use url::form_urlencoded::byte_serialize;
 use zeroize::Zeroizing;
 
+use crate::json::has_special_key;
+
 /// A value that is read from a JSON object only.
 ///
 /// Derived structs also accept an array with the fields in order, which no response of the API is.
@@ -33,8 +35,12 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
     }
 }
 
-/// Parses a body that has to be one JSON object.
+/// Parses a body that has to be one JSON object. Refuses objects that `serde_json` could replace by
+/// something else, so a `Value` in `T` is always that of the text.
 pub(crate) fn parse_object<T: DeserializeOwned>(body: &[u8]) -> Option<T> {
+    if has_special_key(body) {
+        return None;
+    }
     serde_json::from_slice::<Object<T>>(body)
         .ok()
         .map(|object| object.0)
@@ -42,8 +48,8 @@ pub(crate) fn parse_object<T: DeserializeOwned>(body: &[u8]) -> Option<T> {
 
 /// The text of one member of a JSON object, exactly as it was sent.
 ///
-/// The `raw_value` feature of `serde_json` would give the same, but it also makes `Value` replace
-/// an object with a certain key by the JSON inside a string, for every crate in the build.
+/// The `raw_value` feature of `serde_json` would give the same, but it also changes how every crate
+/// in the build reads a `Value` (see [`has_special_key`]).
 pub(crate) fn member_text<'a>(object: &'a [u8], name: &str) -> Option<&'a [u8]> {
     let mut rest = after(object, b'{')?;
     loop {

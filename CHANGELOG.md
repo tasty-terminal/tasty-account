@@ -22,4 +22,5 @@ This is the specification, the document crate, the envelope crate and the Hub cl
 - `tasty-account-doc` reads, creates and overwrites settings documents, checks and normalizes every section, and holds the action registry.
 - `tasty-account-envelope`: sealing and opening save slots, the data key with its password and recovery key locks, the account key state and its changes, the checks against a device record, and test vectors.
 - `tasty-account-hub`: app login with PKCE (desktop loopback receiver and Android redirect URI), token refresh and revocation, and the save slot requests with outcome types for conflicts, retries and lost responses.
+- `tasty-account-envelope` and `tasty-account-hub` refuse JSON with the object key `$serde_json::private::RawValue` or `$serde_json::private::Number` at any depth, so the `raw_value` and `arbitrary_precision` features of `serde_json` elsewhere in a build do not make them read such an object as another value.
 - Empty crate `tasty-account-ffi`.

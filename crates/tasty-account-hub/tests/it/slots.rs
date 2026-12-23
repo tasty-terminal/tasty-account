@@ -210,6 +210,77 @@ fn a_key_state_inside_a_string_is_not_accepted() {
     assert_eq!(accepted.key_state, Some(plain(1)));
 }
 
+/// The dev-dependencies turn on the `raw_value` feature of `serde_json`, as another crate of an app
+/// may do. `serde_json` then takes such an object for the value in the string.
+#[test]
+fn values_inside_a_string_are_not_accepted_at_any_depth() {
+    const KEY: &str = "$serde_json::private::RawValue";
+    let hidden = |value: &Value| value!({ KEY: value.to_string() });
+    let read: Value = serde_json::from_str(&hidden(&value!([1])).to_string()).unwrap();
+    assert_eq!(read, value!([1]), "the feature is on");
+
+    let mut good = overview(plain(1), [5, 2, 1], [false, true, true]);
+    good["key_state"]["password_wrap"] = value!({ "nonce": "AAAA" });
+    good["key_state"]["unknown"] = value!([KEY, { "a": [hidden(&value!(1)).to_string(), 1.5] }]);
+    good["unknown"] = value!([{ "a": [1] }]);
+    let mut bodies = Vec::new();
+    for pointer in [
+        "",
+        "/account_revision",
+        "/key_state",
+        "/key_state/key_epoch",
+        "/key_state/password_wrap",
+        "/key_state/password_wrap/nonce",
+        "/key_state/unknown/1",
+        "/key_state/unknown/1/a/1",
+        "/slots/1",
+        "/unknown/0/a/0",
+    ] {
+        let mut body = good.clone();
+        let value = body.pointer_mut(pointer).unwrap();
+        *value = hidden(value);
+        bodies.push(body.to_string());
+    }
+    // Written with an escape, and not as the first key.
+    bodies.push(bodies[4].replace('$', "\\u0024"));
+    let mut second = good.clone();
+    second["key_state"]["password_wrap"] = value!({ "#": 1, KEY: "1" });
+    bodies.push(second.to_string());
+    for body in bodies {
+        let server = TestServer::script(vec![json(200, &body)]);
+        assert!(is_unreadable(server.client().overview(&access())), "{body}");
+    }
+
+    let server = TestServer::script(vec![json(200, &good)]);
+    let accepted = server.client().overview(&access()).unwrap();
+    assert_eq!(accepted.key_state.as_ref(), Some(&good["key_state"]));
+}
+
+/// The key of the `arbitrary_precision` feature of `serde_json`, which is off here.
+#[test]
+fn numbers_inside_a_string_are_not_accepted_at_any_depth() {
+    let number = value!({ "$serde_json::private::Number": "1" });
+    let mut good = overview(plain(1), [5, 2, 1], [false, true, true]);
+    good["key_state"]["unknown"] = value!([0, { "a": [1] }]);
+    good["unknown"] = value!([1]);
+    let server = TestServer::script(vec![json(200, &good)]);
+    assert!(server.client().overview(&access()).is_ok());
+    for pointer in [
+        "",
+        "/account_revision",
+        "/key_state",
+        "/key_state/key_epoch",
+        "/key_state/unknown/1/a/0",
+        "/slots/1/size",
+        "/unknown/0",
+    ] {
+        let mut body = good.clone();
+        *body.pointer_mut(pointer).unwrap() = number.clone();
+        let server = TestServer::script(vec![json(200, &body)]);
+        assert!(is_unreadable(server.client().overview(&access())), "{body}");
+    }
+}
+
 #[test]
 fn contradictory_slots_are_not_accepted() {
     let time = "2026-12-23T09:30:00Z";

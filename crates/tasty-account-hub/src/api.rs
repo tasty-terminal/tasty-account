@@ -434,9 +434,6 @@ pub(crate) fn parse_overview(body: &[u8]) -> Option<SettingsOverview> {
         if text.len() > MAX_KEY_STATE_BYTES {
             return None;
         }
-        // Another crate of the app may turn on `raw_value`, and then `Value` can come from inside a
-        // string (see `member_text`). The epoch has to be in the object itself.
-        member_text(text, "key_epoch")?;
     }
     let used = wire.key_state.is_some();
     let [one, two, three] = in_slot_order(wire.slots, |s| s.0.slot)?.map(|Object(s)| {
