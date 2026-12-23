@@ -1,0 +1,1181 @@
+{
+  "invalid": [
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 19455,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value just below the range"
+    },
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 262145,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value just above the range"
+    },
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 4294986752,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value that is right modulo 2^32"
+    },
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 1,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value just below the range"
+    },
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 11,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value just above the range"
+    },
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 4294967298,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value that is right modulo 2^32"
+    },
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 0,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value just below the range"
+    },
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 5,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value just above the range"
+    },
+    {
+      "error": "kdf_params_out_of_range",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 4294967297,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2id value that is right modulo 2^32"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": [
+        1,
+        "plain",
+        4
+      ],
+      "name": "not an object"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": null,
+      "name": "null"
+    },
+    {
+      "error": "unsupported_key_state_version",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 0
+      },
+      "name": "version 0"
+    },
+    {
+      "error": "unsupported_key_state_version",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 2
+      },
+      "name": "version 2"
+    },
+    {
+      "error": "unsupported_key_state_version",
+      "key_state": {
+        "v": 2
+      },
+      "name": "version 2 of another shape"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        }
+      },
+      "name": "no version"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": "1"
+      },
+      "name": "version as text"
+    },
+    {
+      "error": "unknown_mode",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "Plain",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "unknown mode"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "no mode"
+    },
+    {
+      "error": "counter_out_of_range",
+      "key_state": {
+        "key_epoch": 0,
+        "mode": "plain",
+        "v": 1
+      },
+      "name": "key epoch 0"
+    },
+    {
+      "error": "counter_out_of_range",
+      "key_state": {
+        "key_epoch": 9007199254740992,
+        "mode": "plain",
+        "v": 1
+      },
+      "name": "key epoch 2^53"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": -1,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "negative key epoch"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 1.5,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "fractional key epoch"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "no key epoch"
+    },
+    {
+      "error": "unsupported_kdf",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2i",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "unknown algorithm"
+    },
+    {
+      "error": "unsupported_kdf",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 16
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Argon2 version 0x10"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "no kdf"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "no salt"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "no password_wrap"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "v": 1
+      },
+      "name": "no recovery_wrap"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Base64 without padding"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcY\nGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Base64 with a line break"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "-_-_-_-_-_-_-_-_-_-_-w==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Base64url"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHx==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "Base64 with stray bits"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "AAECAwQFBgcICQoLDA0O",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "one byte short"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "AAECAwQFBgcICQoLDA0ODxA=",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "one byte long"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRY="
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "one byte short"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGA=="
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "one byte long"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4=",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "one byte short"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMA==",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "one byte long"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRY="
+        },
+        "v": 1
+      },
+      "name": "one byte short"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGA=="
+        },
+        "v": 1
+      },
+      "name": "one byte long"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4=",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "one byte short"
+    },
+    {
+      "error": "invalid_key_state",
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMA==",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "one byte long"
+    }
+  ],
+  "valid": [
+    {
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "encrypted"
+    },
+    {
+      "key_state": {
+        "key_epoch": 4,
+        "mode": "plain",
+        "v": 1
+      },
+      "name": "plain"
+    },
+    {
+      "key_state": {
+        "key_epoch": 1,
+        "mode": "plain",
+        "v": 1
+      },
+      "name": "first key epoch"
+    },
+    {
+      "key_state": {
+        "key_epoch": 9007199254740991,
+        "mode": "plain",
+        "v": 1
+      },
+      "name": "largest key epoch"
+    },
+    {
+      "key_state": {
+        "kdf": 5,
+        "key_epoch": 4,
+        "later": {
+          "a": [
+            1
+          ]
+        },
+        "mode": "plain",
+        "v": 1
+      },
+      "name": "unknown keys"
+    },
+    {
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 19456,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "smallest accepted Argon2id value"
+    },
+    {
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 262144,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "largest accepted Argon2id value"
+    },
+    {
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 2,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "smallest accepted Argon2id value"
+    },
+    {
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 10,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "largest accepted Argon2id value"
+    },
+    {
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 1,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "smallest accepted Argon2id value"
+    },
+    {
+      "key_state": {
+        "kdf": {
+          "alg": "argon2id",
+          "m_kib": 65536,
+          "p": 4,
+          "salt": "EBESExQVFhcYGRobHB0eHw==",
+          "t": 3,
+          "version": 19
+        },
+        "key_epoch": 3,
+        "mode": "encrypted",
+        "password_wrap": {
+          "ct": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5P",
+          "nonce": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3"
+        },
+        "recovery_wrap": {
+          "ct": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/",
+          "nonce": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+        },
+        "v": 1
+      },
+      "name": "largest accepted Argon2id value"
+    }
+  ]
+}

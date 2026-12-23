@@ -6,12 +6,24 @@ resolver = "3"
 # One version for every crate in this repository (docs/spec/versioning.md).
 version = "0.1.0"
 edition = "2024"
-# The minimum of edition 2024. Not lower than the minimum of the whole dependency graph once the
-# crates have dependencies (docs/spec/versioning.md). The pinned toolchain is in
-# rust-toolchain.toml.
-rust-version = "1.85"
+# The minimum of the whole dependency graph, now that of sha2 (docs/spec/versioning.md). The pinned
+# toolchain is in rust-toolchain.toml.
+rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/tasty-terminal/tasty-account"
+
+[workspace.dependencies]
+argon2 = { version = "0.6.0", default-features = false, features = ["zeroize"] }
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+getrandom = { version = "0.4.4", default-features = false }
+hkdf = { version = "0.13.0", default-features = false }
+# Only for its zeroize feature: hkdf uses hmac and does not pass the feature on.
+hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
+unicode-normalization = { version = "0.1.26", default-features = false }
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [workspace.lints.rust]
 # Unsafe operations inside an unsafe fn still need an explicit unsafe block.
@@ -31,3 +43,10 @@ multiple_unsafe_ops_per_block = "deny"
 missing_safety_doc = "deny"
 # Discarding a must_use value with `let _ =` is reported; CI turns warnings into errors.
 let_underscore_must_use = "warn"
+
+# Argon2id is far too slow for the tests without optimization.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

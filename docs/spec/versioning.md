@@ -51,7 +51,7 @@
 ## 의존 고정
 
 - `Cargo.lock`을 커밋하고 의존을 해석하는 cargo 명령은 `--locked`로 돌린다.
-- `rust-version`은 의존 그래프 전체의 최솟값보다 낮게 적지 않는다. `cargo metadata --locked --format-version 1`의 `packages[].rust_version`에서 workspace 멤버를 뺀 최댓값으로 잰다. 지금은 외부 의존이 없어 edition 2024의 최소인 1.85다.
+- `rust-version`은 의존 그래프 전체의 최솟값보다 낮게 적지 않는다. `cargo metadata --locked --format-version 1`의 `packages[].rust_version`에서 workspace 멤버를 뺀 최댓값으로 잰다. 지금은 `sha2` 0.11.3의 최소인 1.88이다.
 - `reqwest`와 `uniffi`는 `=`로 정확히 고정한다. 앱과 같은 판이어야 하기 때문이다([크레이트 구성](crates.md#의존-크레이트)).
 - 암호 크레이트의 판을 올릴 때는 [시험 벡터](envelope.md#시험-벡터)를 바꾸지 않고 통과해야 한다.
 

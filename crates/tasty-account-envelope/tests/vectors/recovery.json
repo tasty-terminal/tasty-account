@@ -1,0 +1,220 @@
+{
+  "notation": [
+    {
+      "recovery_key": "000102030405060708090a0b0c0d0e0f",
+      "text": "0004-1061-050R-3GG2-8A1C-60T3-GF6"
+    },
+    {
+      "recovery_key": "ffffffffffffffffffffffffffffffff",
+      "text": "7ZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZ*"
+    },
+    {
+      "recovery_key": "00000000000000000000000000000000",
+      "text": "0000-0000-0000-0000-0000-0000-000"
+    },
+    {
+      "recovery_key": "00000000000000000000000000000020",
+      "text": "0000-0000-0000-0000-0000-0000-10*"
+    },
+    {
+      "recovery_key": "00000000000000000000000000000021",
+      "text": "0000-0000-0000-0000-0000-0000-11~"
+    },
+    {
+      "recovery_key": "00000000000000000000000000000022",
+      "text": "0000-0000-0000-0000-0000-0000-12$"
+    },
+    {
+      "recovery_key": "00000000000000000000000000000023",
+      "text": "0000-0000-0000-0000-0000-0000-13="
+    },
+    {
+      "recovery_key": "00000000000000000000000000000024",
+      "text": "0000-0000-0000-0000-0000-0000-14U"
+    }
+  ],
+  "refused": [
+    {
+      "error": "length",
+      "name": "empty",
+      "text": ""
+    },
+    {
+      "error": "length",
+      "name": "26 characters",
+      "text": "0004-1061-050R-3GG2-8A1C-60T3-GF"
+    },
+    {
+      "error": "length",
+      "name": "28 characters",
+      "text": "0004-1061-050R-3GG2-8A1C-60T3-GF60"
+    },
+    {
+      "error": "unknown_character",
+      "name": "unused character",
+      "text": "0004-1061-050R-3GG2-8A1C-60T3-!F6"
+    },
+    {
+      "error": "unknown_character",
+      "name": "U before the check character",
+      "text": "U004-1061-050R-3GG2-8A1C-60T3-GF6"
+    },
+    {
+      "error": "unknown_character",
+      "name": "* before the check character",
+      "text": "0004-1061-050R-3GG2-8A1C-60T3-*F6"
+    },
+    {
+      "error": "unknown_character",
+      "name": "unused check character",
+      "text": "0004-1061-050R-3GG2-8A1C-60T3-GF#"
+    },
+    {
+      "error": "unknown_character",
+      "name": "full-width digit",
+      "text": "０004-1061-050R-3GG2-8A1C-60T3-GF6"
+    },
+    {
+      "error": "first_character",
+      "name": "first character 8",
+      "text": "8000-0000-0000-0000-0000-0000-000"
+    },
+    {
+      "error": "first_character",
+      "name": "first character Z",
+      "text": "ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZ*"
+    },
+    {
+      "error": "checksum",
+      "name": "wrong check character",
+      "text": "0004-1061-050R-3GG2-8A1C-60T3-GF7"
+    },
+    {
+      "error": "checksum",
+      "name": "one character wrong",
+      "text": "0004-1061-050R-3GG2-8A1C-60T4-GF6"
+    },
+    {
+      "error": "checksum",
+      "name": "two characters swapped",
+      "text": "0004-0161-050R-3GG2-8A1C-60T3-GF6"
+    }
+  ],
+  "typed": [
+    {
+      "name": "lower case",
+      "recovery_key": "000102030405060708090a0b0c0d0e0f",
+      "text": "0004-1061-050r-3gg2-8a1c-60t3-gf6"
+    },
+    {
+      "name": "no hyphens",
+      "recovery_key": "000102030405060708090a0b0c0d0e0f",
+      "text": "000410610 50R3GG28A1C60T3GF6"
+    },
+    {
+      "name": "spaces",
+      "recovery_key": "000102030405060708090a0b0c0d0e0f",
+      "text": "  0004 1061 050R 3GG2 8A1C 60T3 GF6 "
+    },
+    {
+      "name": "hyphens elsewhere",
+      "recovery_key": "000102030405060708090a0b0c0d0e0f",
+      "text": "-00041-061050R3GG28A1C--60T3GF6-"
+    },
+    {
+      "name": "O for 0",
+      "recovery_key": "00000000000000000000000000000001",
+      "text": "OooO-0000-0000-0000-0000-0000-011"
+    },
+    {
+      "name": "I and L for 1",
+      "recovery_key": "00000000000000000000000000000001",
+      "text": "0000-0000-0000-0000-0000-0000-0Il"
+    },
+    {
+      "name": "lower case check character",
+      "recovery_key": "00000000000000000000000000000024",
+      "text": "0000-0000-0000-0000-0000-0000-14u"
+    }
+  ],
+  "wrap": {
+    "invalid": [
+      {
+        "account_id": "00112233-4455-6677-8899-aabbccddeeff",
+        "ct": "7c3005c2289136536b1f31fd772b77efc7c650991fe233b688765734094e436bf473e0786eae194ae35a221447b91ad5",
+        "error": "authentication_failed",
+        "key_epoch": 3,
+        "name": "other recovery key",
+        "nonce": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+        "recovery_key": "0102030405060708090a0b0c0d0e0f10"
+      },
+      {
+        "account_id": "00112233-4455-6677-8899-aabbccddeefe",
+        "ct": "7c3005c2289136536b1f31fd772b77efc7c650991fe233b688765734094e436bf473e0786eae194ae35a221447b91ad5",
+        "error": "authentication_failed",
+        "key_epoch": 3,
+        "name": "other account",
+        "nonce": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+        "recovery_key": "000102030405060708090a0b0c0d0e0f"
+      },
+      {
+        "account_id": "00112233-4455-6677-8899-aabbccddeeff",
+        "ct": "7c3005c2289136536b1f31fd772b77efc7c650991fe233b688765734094e436b30ada861536f776d61d9096334ac810d",
+        "error": "authentication_failed",
+        "key_epoch": 3,
+        "name": "other account in the AAD only",
+        "nonce": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+        "recovery_key": "000102030405060708090a0b0c0d0e0f"
+      },
+      {
+        "account_id": "00112233-4455-6677-8899-aabbccddeeff",
+        "ct": "7c3005c2289136536b1f31fd772b77efc7c650991fe233b688765734094e436bf473e0786eae194ae35a221447b91ad5",
+        "error": "authentication_failed",
+        "key_epoch": 4,
+        "name": "other key epoch",
+        "nonce": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+        "recovery_key": "000102030405060708090a0b0c0d0e0f"
+      },
+      {
+        "account_id": "00112233-4455-6677-8899-aabbccddeeff",
+        "ct": "7c3005c2289136536b1f31fd772b77efc7c650991fe233b688765734094e436b423b0cda94a9a21d977b1f9ccbaf3da4",
+        "error": "authentication_failed",
+        "key_epoch": 3,
+        "name": "AAD label of the password lock",
+        "nonce": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+        "recovery_key": "000102030405060708090a0b0c0d0e0f"
+      },
+      {
+        "account_id": "00112233-4455-6677-8899-aabbccddeeff",
+        "ct": "7c3005c2289136536b1f31fd772b77efc7c650991fe233b688765734094e436bf473e0786eae194ae35a221447b91ad5",
+        "error": "authentication_failed",
+        "key_epoch": 3,
+        "name": "changed nonce",
+        "nonce": "c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8",
+        "recovery_key": "000102030405060708090a0b0c0d0e0f"
+      },
+      {
+        "account_id": "00112233-4455-6677-8899-aabbccddeeff",
+        "ct": "7c3005c2289136536b1f31fd772b77efc7c650991fe233b688765734094e436bf473e0786eae194ae35a221447b91ad4",
+        "error": "authentication_failed",
+        "key_epoch": 3,
+        "name": "changed tag",
+        "nonce": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+        "recovery_key": "000102030405060708090a0b0c0d0e0f"
+      }
+    ],
+    "valid": [
+      {
+        "aad": "74617374792d6163636f756e742f6b65792f7265636f766572792f76310000112233445566778899aabbccddeeff0000000000000003",
+        "account_id": "00112233-4455-6677-8899-aabbccddeeff",
+        "ct": "7c3005c2289136536b1f31fd772b77efc7c650991fe233b688765734094e436bf473e0786eae194ae35a221447b91ad5",
+        "data_key": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "key_epoch": 3,
+        "name": "recovery key",
+        "nonce": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+        "recovery_key": "000102030405060708090a0b0c0d0e0f",
+        "wrapping_key": "63df9e3c4e54786b5de555c29b86629f39bcec9331233cf596b8a7cea6485e46"
+      }
+    ]
+  }
+}
