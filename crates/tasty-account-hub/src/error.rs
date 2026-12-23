@@ -411,6 +411,8 @@ impl fmt::Display for ApiError {
 impl std::error::Error for ApiError {}
 
 /// Error response of the slot API (Problem Details, RFC 9457).
+///
+/// The `type` of the response is always `about:blank` and is not read; `code` tells the errors apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiProblem {
     /// HTTP status. Decides when `code` is missing or unknown.

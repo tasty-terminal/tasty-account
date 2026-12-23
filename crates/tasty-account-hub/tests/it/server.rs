@@ -66,7 +66,7 @@ pub fn json(status: u16, body: impl ToString) -> Reply {
 pub fn problem(status: u16, code: &str) -> Reply {
     json(
         status,
-        serde_json::json!({ "type": "https://hub.example.test/p", "title": "T", "status": status, "code": code }),
+        serde_json::json!({ "type": "about:blank", "title": "T", "status": status, "code": code }),
     )
 }
 

@@ -437,6 +437,31 @@ fn problems_are_typed_with_the_next_step() {
 }
 
 #[test]
+fn the_type_of_a_problem_does_not_matter() {
+    let mut body = serde_json::json!({ "status": 409, "code": "request_id_reused" });
+    let mut errors = Vec::new();
+    for kind in [
+        None,
+        Some("about:blank".into()),
+        Some("https://hub.example.test/problems/key-epoch-mismatch".into()),
+        Some(serde_json::json!(7)),
+    ] {
+        if let Some(kind) = kind {
+            body["type"] = kind;
+        }
+        let server = TestServer::script(vec![json(409, &body)]);
+        errors.push(server.client().overview(&access()).unwrap_err());
+    }
+    for error in errors {
+        assert_eq!(error.next_step(), NextStep::DoNotRetry);
+        let ApiError::Refused(p) = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(p.code, Some(ProblemCode::RequestIdReused));
+    }
+}
+
+#[test]
 fn overload_and_lost_responses_are_transient() {
     let server = TestServer::script(vec![
         Reply::Send {
