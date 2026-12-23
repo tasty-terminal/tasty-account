@@ -49,7 +49,7 @@ OAuth 2.0 인가 코드와 PKCE(S256)를 쓰는 공개 클라이언트다. 시�
 | `redirect_uri` | 위 표의 주소 |
 | `code_challenge` | `code_verifier` 글자(ASCII)의 SHA-256을 채움 없는 Base64url로 쓴 것 |
 | `code_challenge_method` | `S256`. 다른 값은 받지 않는다 |
-| `state` | 앱이 만든 무작위 값. 32바이트 이상을 채움 없는 Base64url로 쓴다 |
+| `state` | 앱이 만든 무작위 값. 32바이트 이상을 채움 없는 Base64url로 쓴 43자 이상 512자 이하다. 서버는 이 범위를 벗어난 값을 거절한다 |
 
 `code_verifier`는 로그인을 시도할 때마다 새로 만든다. 무작위 32바이트를 채움 없는 Base64url로 쓴 43자다. `state`도 시도마다 새로 만든다. 둘 다 토큰을 받거나 시도가 끝나면 버린다.
 
