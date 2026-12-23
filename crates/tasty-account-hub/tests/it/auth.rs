@@ -224,6 +224,44 @@ fn device_name_length() {
     assert_eq!(DeviceName::new(""), Err(InvalidInput::DeviceName));
 }
 
+/// The characters are written out as in the specification, not taken from the code.
+#[test]
+fn device_name_characters() {
+    let refused = [
+        '\u{0}'..='\u{1f}',
+        '\u{7f}'..='\u{9f}',
+        '\u{2028}'..='\u{2029}',
+        '\u{61c}'..='\u{61c}',
+        '\u{200e}'..='\u{200f}',
+        '\u{202a}'..='\u{202e}',
+        '\u{2066}'..='\u{2069}',
+    ];
+    let spaces = [
+        ' '..=' ',
+        '\u{a0}'..='\u{a0}',
+        '\u{1680}'..='\u{1680}',
+        '\u{2000}'..='\u{200a}',
+        '\u{202f}'..='\u{202f}',
+        '\u{205f}'..='\u{205f}',
+        '\u{3000}'..='\u{3000}',
+    ];
+    for c in '\0'..=char::MAX {
+        let inside = DeviceName::new(format!("a{c}b")).err();
+        let around = [c.to_string(), format!("{c}a"), format!("a{c}")];
+        let around = around.map(|name| DeviceName::new(name).err());
+        let (for_inside, for_around) = if refused.iter().any(|r| r.contains(&c)) {
+            let error = Some(InvalidInput::DeviceNameCharacter);
+            (error, error)
+        } else if spaces.iter().any(|r| r.contains(&c)) {
+            (None, Some(InvalidInput::DeviceNameSpace))
+        } else {
+            (None, None)
+        };
+        assert_eq!(inside, for_inside, "U+{:04X} inside", u32::from(c));
+        assert_eq!(around, [for_around; 3], "U+{:04X} around", u32::from(c));
+    }
+}
+
 #[test]
 fn additional_scopes_are_accepted() {
     let mut body: serde_json::Value = serde_json::from_str(&tokens_json(1)).unwrap();

@@ -44,6 +44,11 @@ impl std::error::Error for SetupError {
 pub enum InvalidInput {
     /// The device name is empty or longer than 64 characters.
     DeviceName,
+    /// The device name contains a control character, a line or paragraph separator, or a character
+    /// that changes the text direction.
+    DeviceNameCharacter,
+    /// The device name starts or ends with a space, or has only spaces.
+    DeviceNameSpace,
     /// The slot number is not 1, 2 or 3.
     Slot,
     /// A generation, key epoch or revision is above 2^53 - 1, or has no successor in that range.
@@ -64,6 +69,10 @@ impl fmt::Display for InvalidInput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::DeviceName => "the device name must have 1 to 64 characters",
+            Self::DeviceNameCharacter => {
+                "the device name must not contain control, line break or text direction characters"
+            }
+            Self::DeviceNameSpace => "the device name must not start or end with a space",
             Self::Slot => "the slot number must be 1, 2 or 3",
             Self::Counter => "a generation, key epoch or revision is out of range",
             Self::EmptyPayload => "the slot payload is empty",

@@ -46,7 +46,9 @@ impl HubClient {
     /// Exchanges an approved login for tokens. Works once, within 60 seconds of the approval.
     ///
     /// The Hub shows the device name in its list of connected apps and keeps it in plain text.
-    /// Pass one only if the user agreed.
+    /// Pass one only if the user agreed. A name that breaks the rules of the Hub is refused with
+    /// `TokenFailure.Input` before anything is sent, and the grant can be used again. The name in a
+    /// settings document has fewer rules, so it may be refused here.
     pub fn exchange_code(
         &self,
         grant: Arc<LoginGrant>,

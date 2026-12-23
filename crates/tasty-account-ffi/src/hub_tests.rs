@@ -207,16 +207,14 @@ fn a_login_becomes_a_stored_session() {
     assert!(login.is_ended());
     assert!(matches!(login.check_callback(uri), LoginCallback::Ended));
 
-    let too_long = hub
-        .client
-        .exchange_code(grant.clone(), Some("x".repeat(65)))
-        .unwrap_err();
-    assert_eq!(
-        too_long,
-        TokenFailure::Input {
-            problem: HubInputProblem::DeviceName
-        }
-    );
+    for (name, problem) in [
+        ("x".repeat(65), HubInputProblem::DeviceName),
+        ("a\u{202e}b".into(), HubInputProblem::DeviceNameCharacter),
+        (" phone".into(), HubInputProblem::DeviceNameSpace),
+    ] {
+        let refused = hub.client.exchange_code(grant.clone(), Some(name));
+        assert_eq!(refused.unwrap_err(), TokenFailure::Input { problem });
+    }
     let elsewhere = HubClient::new("https://hub.example.test".into()).unwrap();
     assert_eq!(
         elsewhere.exchange_code(grant.clone(), None).unwrap_err(),
@@ -624,6 +622,8 @@ fn error_texts_and_steps_are_those_of_the_hub_crate() {
     }
     for input in [
         I::DeviceName,
+        I::DeviceNameCharacter,
+        I::DeviceNameSpace,
         I::Slot,
         I::Counter,
         I::EmptyPayload,
