@@ -7,7 +7,8 @@
 #                                   tasty-account-ffi도 본다
 #   scripts/check.sh test [ARGS]    cargo test --workspace. ARGS는 cargo test에 그대로 넘긴다. 이어서 feature hub를 끈
 #                                   tasty-account-ffi도 같은 ARGS로 시험한다. ARGS에 시험을 고르는 등 --no-fail-fast,
-#                                   --no-run, --release, -q, -v 밖의 것이 있으면 앞 명령만 돌린다
+#                                   --no-run, --release, -q(--quiet), -v(--verbose) 밖의 것이 있으면 앞 명령만
+#                                   돌린다
 #   scripts/check.sh check          cargo check --workspace --all-targets
 #   scripts/check.sh shell          판정 자체 시험 뒤 추적된 셸 자산 전체의 shellcheck와 ASCII 밖 글자 앞 $이름 검사
 #                                   (scripts/check-shell-assets.sh)

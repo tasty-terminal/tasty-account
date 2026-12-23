@@ -359,7 +359,13 @@ return \"${LIB_NAME}\""
         sym_cases+=("hub 끔: ${sym}의 심벌 하나|1||${account_off}0000000000001000 T ${ACCOUNT_PREFIX}method_${sym}_x;${app_ok}|off")
         on_list+=$'\n'"${ACCOUNT_PREFIX}method_${sym}_x"
     done
-    sym_cases+=("hub 끔: clone_hubclient 하나|1||${account_off}0000000000001000 T ${ACCOUNT_PREFIX}clone_hubclient;${app_ok}|off")
+    for sym in clone_hubclient free_hubclient init_callback_vtable_tokenstore; do
+        sym_cases+=("hub 끔: ${sym} 하나|1||${account_off}0000000000001000 T ${ACCOUNT_PREFIX}${sym};${app_ok}|off")
+    done
+    # 같은 꼴이어도 Hub 타입의 것이 아니면 끈 빌드에 있어도 된다.
+    for sym in free_settingsdocument init_callback_vtable_appchecks; do
+        sym_cases+=("hub 끔: ${sym} 하나|0||${account_off}0000000000001000 T ${ACCOUNT_PREFIX}${sym};${app_ok}|off")
+    done
     local lead lines
     for c in "${sym_cases[@]}"; do
         IFS='|' read -r name want lead lines hub <<<"$c"
