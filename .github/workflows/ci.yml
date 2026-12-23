@@ -1,0 +1,138 @@
+name: CI
+
+# fmt, clippy, and tests of the workspace on Linux, macOS, and Windows, plus the
+# repository checks. Every check goes through scripts/check.sh, so CI, the git
+# hooks, and local runs use the same commands. Jobs are listed in
+# docs/dev-guide/ci.md.
+
+on:
+  push:
+    branches: [develop, release, main]
+  pull_request:
+    branches: [develop, release, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Pushes and manual runs get one group per branch and commit, so pushes of
+# different commits each keep their own run. A push and a manual run of the same
+# ref and commit share a group: a run that is still waiting there can be
+# cancelled by a newer request for the same ref and commit. Pull requests share
+# one group per pull request, and a new commit cancels the run of the older one.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Use only the toolchain the job installs from rust-toolchain.toml.
+  RUSTUP_AUTO_INSTALL: "0"
+
+defaults:
+  run:
+    # Git Bash on the Windows runners.
+    shell: bash
+
+jobs:
+  fmt:
+    name: fmt
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchain
+        run: bash scripts/install-toolchain.sh
+      - name: fmt
+        run: scripts/check.sh fmt
+
+  clippy-test:
+    name: clippy, test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchain
+        run: bash scripts/install-toolchain.sh
+      - name: clippy
+        run: scripts/check.sh lint
+      - name: test
+        run: scripts/check.sh test --no-fail-fast
+
+  repo-checks:
+    name: shellcheck, no-app-deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchain
+        run: bash scripts/install-toolchain.sh
+      # Uses the shellcheck already on the runner, or installs the version pinned in
+      # scripts/install-shellcheck.sh into the job's temporary folder.
+      - name: Install shellcheck
+        run: |
+          PREFIX="$RUNNER_TEMP/bin" bash scripts/install-shellcheck.sh
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: shellcheck
+        run: scripts/check.sh shell
+      # Neither app repository may be a dependency (docs/dev-guide/ci.md).
+      - name: no-app-deps
+        run: scripts/check.sh no-app-deps
+
+  deny:
+    name: cargo deny (licenses, bans, sources)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CARGO_DENY_VERSION: 0.20.2
+      # The sum published next to the release archive (<file>.sha256).
+      CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchain
+        run: bash scripts/install-toolchain.sh
+      - name: Install cargo-deny
+        run: |
+          name="cargo-deny-$CARGO_DENY_VERSION-x86_64-unknown-linux-musl"
+          dir="$RUNNER_TEMP/cargo-deny"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/$name.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY_VERSION/$name.tar.gz"
+          echo "$CARGO_DENY_SHA256  $dir/$name.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/$name.tar.gz" -C "$dir"
+          echo "$dir/$name" >> "$GITHUB_PATH"
+      - name: cargo deny
+        run: scripts/check.sh deny
+
+  # Mobile cross check (docs/dev-guide/ci.md): cargo check of tasty-account-ffi and
+  # its dependencies for each Android target. MOBILE_CHECK_REQUIRE makes a target
+  # without its std or the NDK a failure instead of a skip.
+  mobile-android:
+    name: mobile cross check (Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MOBILE_CHECK_REQUIRE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchain
+        run: bash scripts/install-toolchain.sh
+      - name: Add Android targets
+        run: rustup target add aarch64-linux-android x86_64-linux-android
+      # The NDK version and archive sums pinned in scripts/install-ndk.sh
+      # (docs/dev-guide/ci.md). The runner image has its own NDK, which this replaces.
+      - name: install-ndk self-test
+        run: bash scripts/install-ndk.sh --self-test
+      - name: Install Android NDK
+        run: |
+          ndk=$(PREFIX="$RUNNER_TEMP/ndk" bash scripts/install-ndk.sh | tail -n 1)
+          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: mobile-check aarch64-linux-android
+        run: scripts/check.sh mobile-check aarch64-linux-android
+      - name: mobile-check x86_64-linux-android
+        run: scripts/check.sh mobile-check x86_64-linux-android

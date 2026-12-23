@@ -1,0 +1,12 @@
+[package]
+name = "tasty-account-doc"
+description = "The Tasty settings document: format, sections and action names"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
