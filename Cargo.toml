@@ -20,10 +20,16 @@ getrandom = { version = "0.4.4", default-features = false }
 hkdf = { version = "0.13.0", default-features = false }
 # Only for its zeroize feature: hkdf uses hmac and does not pass the feature on.
 hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
+httpdate = "1"
+# The same version and TLS backend as the desktop app (docs/spec/crates.md).
+reqwest = { version = "=0.13.4", default-features = false, features = ["blocking", "rustls"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
 toml_edit = { version = "0.22.27", default-features = false, features = ["display", "parse"] }
 unicode-normalization = { version = "0.1.26", default-features = false }
+url = "2"
+uuid = { version = "1", default-features = false, features = ["std"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [workspace.lints.rust]

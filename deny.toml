@@ -31,6 +31,12 @@ allow = [
   "Ubuntu-font-1.0", # 글꼴 자산
 ]
 
+# wasm32 전용 간접 의존이다(reqwest → rustls-platform-verifier). 제품 target에는 컴파일되지 않고, [graph]에
+# targets가 없어 cargo-deny만 본다. 전역 allow에 넣지 않아 같은 라이선스의 다른 크레이트는 다시 판단하게 한다.
+[[licenses.exceptions]]
+crate = "webpki-root-certs"
+allow = ["CDLA-Permissive-2.0"]
+
 [bans]
 # 간접 의존의 버전 중복은 경고로 본다.
 multiple-versions = "warn"

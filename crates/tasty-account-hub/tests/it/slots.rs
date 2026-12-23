@@ -1,0 +1,456 @@
+use std::time::Duration;
+
+use serde_json::{Value, json as value};
+use tasty_account_hub::{
+    AccessToken, ApiError, InvalidInput, KeyStateChange, MAX_COUNTER, MAX_KEY_STATE_BYTES,
+    MAX_PAYLOAD_BYTES, NextStep, ProblemCode, SlotId, SlotReplacement, SlotSave, TransientKind,
+};
+
+use crate::server::{ACCOUNT, Reply, TestServer, access, json, problem};
+
+fn slot(n: u8) -> SlotId {
+    SlotId::new(n).unwrap()
+}
+
+pub fn overview(key_state: Value, generations: [u64; 3], empty: [bool; 3]) -> Value {
+    let slots: Vec<Value> = (0..3)
+        .map(|i| {
+            value!({
+                "slot": i + 1, "generation": generations[i], "empty": empty[i],
+                "saved_at": if empty[i] { Value::Null } else { value!("2026-12-23T09:30:00Z") },
+                "size": if empty[i] { 0 } else { 20480 }
+            })
+        })
+        .collect();
+    value!({ "account_id": ACCOUNT, "account_revision": 6, "key_state": key_state, "slots": slots })
+}
+
+pub fn plain(epoch: u64) -> Value {
+    value!({ "v": 1, "mode": "plain", "key_epoch": epoch })
+}
+
+pub fn change(key_state: Value) -> KeyStateChange {
+    let replacement = |expected_generation, payload| SlotReplacement {
+        expected_generation,
+        payload,
+    };
+    KeyStateChange::new(
+        6,
+        key_state,
+        [
+            replacement(5, Some(b"one".to_vec())),
+            replacement(2, None),
+            replacement(1, None),
+        ],
+    )
+    .unwrap()
+}
+
+pub fn commit(epoch: u64) -> Value {
+    value!({ "account_revision": 7, "key_epoch": epoch, "slots": [
+        { "slot": 1, "generation": 6 }, { "slot": 2, "generation": 3 }, { "slot": 3, "generation": 2 }
+    ] })
+}
+
+fn is_unreadable<T: std::fmt::Debug>(result: Result<T, ApiError>) -> bool {
+    matches!(result, Err(ApiError::Transient(t)) if t.kind == TransientKind::Unreadable)
+}
+
+#[test]
+fn overview_is_read_with_the_bearer_token() {
+    let state = value!({ "v": 1, "mode": "plain", "key_epoch": 1, "unknown": [1, null] });
+    let server = TestServer::script(vec![
+        json(200, overview(state.clone(), [5, 2, 1], [false, true, true])),
+        json(200, overview(Value::Null, [0, 0, 0], [true, true, true])),
+    ]);
+    let used = server.client().overview(&access()).unwrap();
+    assert_eq!(used.account_id.to_string(), ACCOUNT);
+    assert_eq!(used.account_revision, 6);
+    assert_eq!(used.key_epoch(), 1);
+    assert_eq!(used.key_state, Some(state));
+    assert_eq!(used.slot(slot(1)).generation, 5);
+    assert_eq!(used.slot(slot(1)).size, 20480);
+    assert!(used.slot(slot(3)).empty);
+    let unused = server.client().overview(&access()).unwrap();
+    assert_eq!((unused.key_state.as_ref(), unused.key_epoch()), (None, 0));
+
+    let request = &server.requests()[0];
+    assert_eq!(request.line(), "GET /api/v1/me/settings");
+    assert_eq!(request.header("authorization"), Some("Bearer access-1"));
+}
+
+#[test]
+fn incomplete_overviews_are_not_accepted() {
+    let good = overview(plain(1), [5, 2, 1], [false, true, true]);
+    let mut without_key_state = good.clone();
+    without_key_state
+        .as_object_mut()
+        .unwrap()
+        .remove("key_state");
+    let mut two_slots = good.clone();
+    two_slots["slots"].as_array_mut().unwrap().pop();
+    let mut same_slot = good.clone();
+    same_slot["slots"][1]["slot"] = value!(1);
+    let mut huge = good.clone();
+    huge["slots"][0]["generation"] = value!(MAX_COUNTER + 1);
+    let no_epoch = overview(value!({ "v": 1 }), [5, 2, 1], [false, true, true]);
+    let array = value!([ACCOUNT, 6, plain(1), good["slots"]]);
+    let mut array_slot = good.clone();
+    array_slot["slots"][1] = value!([2, 2, true, null, 0]);
+    let mut empty_with_size = good.clone();
+    empty_with_size["slots"][1]["size"] = value!(1);
+    let mut empty_with_time = good.clone();
+    empty_with_time["slots"][1]["saved_at"] = value!("2026-12-23T09:30:00Z");
+    let mut full_without_size = good.clone();
+    full_without_size["slots"][0]["size"] = value!(0);
+    let mut full_without_time = good.clone();
+    full_without_time["slots"][0]["saved_at"] = Value::Null;
+    let mut too_large = good.clone();
+    too_large["slots"][0]["size"] = value!(MAX_PAYLOAD_BYTES + 1);
+    let unused_but_changed = overview(Value::Null, [1, 0, 0], [true, true, true]);
+    let unused_but_full = overview(Value::Null, [0, 0, 0], [false, true, true]);
+    let used_but_unchanged = overview(plain(1), [5, 0, 1], [false, true, true]);
+    let mut state = plain(1);
+    state["x"] = value!("a".repeat(MAX_KEY_STATE_BYTES));
+    let large_state = overview(state, [5, 2, 1], [false, true, true]);
+    for body in [
+        without_key_state,
+        two_slots,
+        same_slot,
+        huge,
+        no_epoch,
+        array,
+        array_slot,
+        empty_with_size,
+        empty_with_time,
+        full_without_size,
+        full_without_time,
+        too_large,
+        unused_but_changed,
+        unused_but_full,
+        used_but_unchanged,
+        large_state,
+    ] {
+        let server = TestServer::script(vec![json(200, &body)]);
+        assert!(is_unreadable(server.client().overview(&access())), "{body}");
+    }
+}
+
+#[test]
+fn slot_is_read() {
+    let empty =
+        value!({ "slot": 2, "generation": 3, "key_epoch": 1, "saved_at": null, "payload": null });
+    let mut absent = empty.clone();
+    absent.as_object_mut().unwrap().remove("payload");
+    let mut unpadded = empty.clone();
+    unpadded["payload"] = value!("AA");
+    let server = TestServer::script(vec![
+        json(
+            200,
+            value!({ "slot": 1, "generation": 5, "key_epoch": 1,
+                     "saved_at": "2026-12-23T09:30:00Z", "payload": "AP/+" }),
+        ),
+        json(200, &empty),
+        json(200, &empty),
+        json(200, absent),
+        json(200, unpadded),
+    ]);
+    let client = server.client();
+    let full = client.read_slot(&access(), slot(1)).unwrap();
+    assert_eq!(full.payload.as_deref(), Some(&[0, 0xff, 0xfe][..]));
+    assert_eq!((full.generation, full.key_epoch), (5, 1));
+    let read = client.read_slot(&access(), slot(2)).unwrap();
+    assert_eq!((read.payload, read.saved_at), (None, None));
+    // The answer for another slot, an absent payload and bad Base64 are not an empty slot.
+    assert!(is_unreadable(client.read_slot(&access(), slot(1))));
+    assert!(is_unreadable(client.read_slot(&access(), slot(2))));
+    assert!(is_unreadable(client.read_slot(&access(), slot(2))));
+    assert_eq!(server.lines()[1], "GET /api/v1/me/settings/slots/2");
+}
+
+#[test]
+fn key_state_limit_counts_the_bytes_as_sent() {
+    let state = |filler: &str| format!(r#"{{"v":1, "mode":"plain","key_epoch":1{filler}}}"#);
+    let spaces = |total: usize| state(&" ".repeat(total - state("").len()));
+    // Six bytes on the wire for each character.
+    let escapes = |total: usize| {
+        let room = total - state(r#","x":"""#).len();
+        let text = "\\u0061".repeat(room / 6) + &"a".repeat(room % 6);
+        state(&format!(r#","x":"{text}""#))
+    };
+    let fill: [&dyn Fn(usize) -> String; 2] = [&spaces, &escapes];
+    for fill in fill {
+        for (size, accepted) in [
+            (MAX_KEY_STATE_BYTES, true),
+            (MAX_KEY_STATE_BYTES + 1, false),
+        ] {
+            let text = fill(size);
+            assert_eq!(text.len(), size);
+            let body = overview(value!("KEY-STATE"), [5, 2, 1], [false, true, true])
+                .to_string()
+                .replace("\"KEY-STATE\"", &text);
+            let server = TestServer::script(vec![json(200, body)]);
+            let result = server.client().overview(&access());
+            assert_eq!(result.is_ok(), accepted, "{size}");
+            match result {
+                Ok(overview) => assert_eq!(overview.key_epoch(), 1),
+                result => assert!(is_unreadable(result)),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_key_state_inside_a_string_is_not_accepted() {
+    let hidden = value!({ "$serde_json::private::RawValue": plain(1).to_string() });
+    let used = |state| json(200, overview(state, [5, 2, 1], [false, true, true]));
+    let server = TestServer::script(vec![used(hidden), used(plain(1))]);
+    assert!(is_unreadable(server.client().overview(&access())));
+    let accepted = server.client().overview(&access()).unwrap();
+    assert_eq!(accepted.key_state, Some(plain(1)));
+}
+
+#[test]
+fn contradictory_slots_are_not_accepted() {
+    let time = "2026-12-23T09:30:00Z";
+    let server = TestServer::script(
+        [
+            value!({ "slot": 1, "generation": 5, "key_epoch": 1, "saved_at": null, "payload": "AP/+" }),
+            value!({ "slot": 1, "generation": 5, "key_epoch": 1, "saved_at": time, "payload": null }),
+            value!({ "slot": 1, "generation": 0, "key_epoch": 1, "saved_at": null, "payload": null }),
+            value!({ "slot": 1, "generation": 1, "key_epoch": 0, "saved_at": null, "payload": null }),
+            value!([1, 5, 1, time, "AP/+"]),
+        ]
+        .map(|body| json(200, body))
+        .into(),
+    );
+    for _ in 0..5 {
+        assert!(is_unreadable(server.client().read_slot(&access(), slot(1))));
+    }
+    assert_eq!(server.lines().len(), 5);
+}
+
+#[test]
+fn array_responses_are_not_a_success() {
+    let server = TestServer::script(vec![json(200, "[6]"), json(200, "[6]")]);
+    let save = SlotSave::new(slot(1), 5, 1, vec![1]).unwrap();
+    assert!(is_unreadable(server.client().save_slot(&access(), &save)));
+    assert!(is_unreadable(server.client().clear_slot(
+        &access(),
+        slot(1),
+        5
+    )));
+}
+
+#[test]
+fn commit_has_to_raise_the_account_revision() {
+    for (revision, accepted) in [(0, false), (6, false), (7, true), (9, true)] {
+        let mut body = commit(2);
+        body["account_revision"] = value!(revision);
+        let server = TestServer::script(vec![json(200, body)]);
+        let result = server
+            .client()
+            .replace_key_state(&access(), &change(plain(2)));
+        assert_eq!(result.is_ok(), accepted, "{revision}");
+        assert!(accepted || is_unreadable(result));
+    }
+}
+
+#[test]
+fn largest_slot_round_trips() {
+    use base64::Engine as _;
+    let payload = vec![7u8; MAX_PAYLOAD_BYTES];
+    let text = base64::engine::general_purpose::STANDARD.encode(&payload);
+    let server = TestServer::script(vec![
+        json(200, value!({ "generation": 1 })),
+        json(
+            200,
+            value!({ "slot": 1, "generation": 1, "key_epoch": 1, "saved_at": "x", "payload": text }),
+        ),
+    ]);
+    let save = SlotSave::new(slot(1), 0, 1, payload.clone()).unwrap();
+    assert_eq!(server.client().save_slot(&access(), &save), Ok(1));
+    let read = server.client().read_slot(&access(), slot(1)).unwrap();
+    assert!(read.payload == Some(payload));
+}
+
+#[test]
+fn save_and_clear_send_the_expected_generation() {
+    let server = TestServer::script(vec![
+        json(200, value!({ "generation": 6 })),
+        json(200, value!({ "generation": 7 })),
+        json(200, value!({ "generation": 9 })),
+    ]);
+    let client = server.client();
+    let save = SlotSave::new(slot(1), 5, 1, vec![0, 0xff, 0xfe]).unwrap();
+    assert_eq!(client.save_slot(&access(), &save), Ok(6));
+    assert_eq!(client.clear_slot(&access(), slot(1), 6), Ok(7));
+    // A new generation is always the expected one + 1.
+    assert!(is_unreadable(client.clear_slot(&access(), slot(1), 7)));
+
+    let requests = server.requests();
+    assert_eq!(requests[0].line(), "PUT /api/v1/me/settings/slots/1");
+    assert_eq!(requests[0].header("if-match"), Some("\"5\""));
+    assert_eq!(requests[0].header("content-type"), Some("application/json"));
+    assert_eq!(
+        requests[0].json(),
+        value!({ "payload": "AP/+", "key_epoch": 1, "request_id": save.request_id().to_string() })
+    );
+    assert_eq!(save.request_id().get_version_num(), 4);
+    assert_eq!(requests[1].line(), "DELETE /api/v1/me/settings/slots/1");
+    assert_eq!(requests[1].header("if-match"), Some("\"6\""));
+    assert!(requests[1].body.is_empty());
+}
+
+#[test]
+fn key_state_change_sends_all_slots() {
+    let server = TestServer::script(vec![json(200, commit(2)), json(200, commit(3))]);
+    let change = change(plain(2));
+    let result = server.client().replace_key_state(&access(), &change);
+    assert_eq!(result.unwrap().generations, [6, 3, 2]);
+    assert!(is_unreadable(
+        server.client().replace_key_state(&access(), &change)
+    ));
+    let request = &server.requests()[0];
+    assert_eq!(request.line(), "PUT /api/v1/me/settings/key-state");
+    assert_eq!(request.header("if-match"), None);
+    assert_eq!(
+        request.json(),
+        value!({
+            "expected_account_revision": 6,
+            "key_state": plain(2),
+            "slots": [
+                { "slot": 1, "expected_generation": 5, "payload": "b25l" },
+                { "slot": 2, "expected_generation": 2, "payload": null },
+                { "slot": 3, "expected_generation": 1, "payload": null }
+            ],
+            "request_id": change.request_id().to_string()
+        })
+    );
+}
+
+#[test]
+fn problems_are_typed_with_the_next_step() {
+    use NextStep::{DoNotRetry, ReadAgain, RefreshToken};
+    for (status, code, next) in [
+        (400, "invalid_request", DoNotRetry),
+        (400, "invalid_if_match", DoNotRetry),
+        (401, "unauthorized", RefreshToken),
+        (403, "forbidden", DoNotRetry),
+        (404, "not_found", DoNotRetry),
+        (409, "key_epoch_mismatch", ReadAgain),
+        (409, "account_revision_mismatch", ReadAgain),
+        (409, "slot_generation_mismatch", ReadAgain),
+        (409, "request_id_reused", DoNotRetry),
+        (412, "slot_generation_mismatch", ReadAgain),
+        (413, "payload_too_large", DoNotRetry),
+        (428, "if_match_required", DoNotRetry),
+        // The status decides for a code this version does not know.
+        (409, "brand_new", ReadAgain),
+        (401, "brand_new", RefreshToken),
+    ] {
+        let server = TestServer::script(vec![problem(status, code)]);
+        let error = server.client().overview(&access()).unwrap_err();
+        assert_eq!(error.next_step(), next, "{status} {code}");
+        match error {
+            ApiError::Refused(p) => {
+                assert_eq!(p.status, status);
+                let parsed = p.code.unwrap();
+                assert_eq!(parsed.as_str(), code);
+                assert_eq!(matches!(parsed, ProblemCode::Other(_)), code == "brand_new");
+                assert_eq!(p.title.as_deref(), Some("T"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+#[test]
+fn overload_and_lost_responses_are_transient() {
+    let server = TestServer::script(vec![
+        Reply::Send {
+            status: 429,
+            headers: vec![("Retry-After", "12".into())],
+            body: String::new(),
+        },
+        problem(503, "x"),
+        Reply::Drop,
+        json(204, ""),
+    ]);
+    let client = server.client();
+    let next = || client.overview(&access()).unwrap_err().next_step();
+    let after = Some(Duration::from_secs(12));
+    assert_eq!(next(), NextStep::RetryLater { after });
+    let confirm = NextStep::ConfirmOutcome { after: None };
+    assert_eq!([next(), next(), next()], [confirm; 3]);
+}
+
+#[test]
+fn redirects_are_not_followed() {
+    let target = TestServer::script(vec![json(200, "{}")]);
+    let location = target.url().to_owned();
+    let server = TestServer::new(move |_, _| Reply::Send {
+        status: 307,
+        headers: vec![("Location", location.clone())],
+        body: String::new(),
+    });
+    match server.client().overview(&access()) {
+        Err(ApiError::Transient(t)) => {
+            assert_eq!((t.kind, t.status), (TransientKind::Unreadable, Some(307)));
+            assert!(t.outcome_unknown());
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!((server.lines().len(), target.lines().len()), (1, 0));
+}
+
+#[test]
+fn values_out_of_range_are_not_sent() {
+    let server = TestServer::script(vec![]);
+    let client = server.client();
+    let save = |generation, epoch, payload| {
+        client.save_slot(
+            &access(),
+            &SlotSave::new(slot(1), generation, epoch, payload).unwrap(),
+        )
+    };
+    fn input<T>(e: InvalidInput) -> Result<T, ApiError> {
+        Err(ApiError::Input(e))
+    }
+    assert_eq!(save(0, 1, vec![]), input(InvalidInput::EmptyPayload));
+    assert_eq!(
+        save(0, 1, vec![0; MAX_PAYLOAD_BYTES + 1]),
+        input(InvalidInput::PayloadTooLarge)
+    );
+    assert_eq!(save(MAX_COUNTER, 1, vec![0]), input(InvalidInput::Counter));
+    assert_eq!(
+        save(0, MAX_COUNTER + 1, vec![0]),
+        input(InvalidInput::Counter)
+    );
+    let replace = |state| {
+        client
+            .replace_key_state(&access(), &change(state))
+            .map(drop)
+    };
+    assert_eq!(replace(plain(0)), input(InvalidInput::KeyState));
+    assert_eq!(replace(Value::Null), input(InvalidInput::KeyState));
+    assert_eq!(
+        replace(value!({ "key_epoch": 2, "x": "a".repeat(MAX_KEY_STATE_BYTES) })),
+        input(InvalidInput::KeyStateTooLarge)
+    );
+    assert_eq!(
+        client.overview(&AccessToken::new("a\nb".into())).map(drop),
+        input(InvalidInput::AccessToken)
+    );
+    assert_eq!(SlotId::new(0), Err(InvalidInput::Slot));
+    assert_eq!(SlotId::new(4), Err(InvalidInput::Slot));
+    assert_eq!(server.lines().len(), 0);
+}
+
+#[test]
+fn debug_does_not_show_contents() {
+    let save = SlotSave::new(slot(1), 0, 1, b"secret".to_vec()).unwrap();
+    assert!(format!("{save:?}").contains("payload_len: 6"));
+    let state = value!({ "key_epoch": 2, "password_wrap": { "ct": "wrapped" } });
+    assert!(!format!("{:?}", change(state)).contains("wrapped"));
+}

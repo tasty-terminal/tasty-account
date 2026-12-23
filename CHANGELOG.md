@@ -6,7 +6,7 @@ All crates share one workspace version and are not published to crates.io. Consu
 
 ## Unreleased
 
-This is the specification, the document crate and the envelope crate. The other crates are empty and export nothing yet.
+This is the specification, the document crate, the envelope crate and the Hub client. `tasty-account-ffi` is empty and exports nothing yet.
 
 ### Document
 
@@ -21,4 +21,5 @@ This is the specification, the document crate and the envelope crate. The other 
 - Specification of the Hub API the apps call: app login, save slots and connected apps.
 - `tasty-account-doc` reads, creates and overwrites settings documents, checks and normalizes every section, and holds the action registry.
 - `tasty-account-envelope`: sealing and opening save slots, the data key with its password and recovery key locks, the account key state and its changes, the checks against a device record, and test vectors.
-- Empty crates `tasty-account-hub` and `tasty-account-ffi`.
+- `tasty-account-hub`: app login with PKCE (desktop loopback receiver and Android redirect URI), token refresh and revocation, and the save slot requests with outcome types for conflicts, retries and lost responses.
+- Empty crate `tasty-account-ffi`.

@@ -9,7 +9,7 @@
 | `tasty-account-hub` | `crates/tasty-account-hub` | 앱 로그인, 토큰 갱신, 저장 칸 API | [Hub API](hub-api.md) |
 | `tasty-account-ffi` | `crates/tasty-account-ffi` | 위 셋의 UniFFI 바인딩 | 이 문서 |
 
-지금은 `tasty-account-doc`과 `tasty-account-envelope`를 구현했다. 나머지 크레이트는 자리만 있고 구현은 없다.
+지금은 `tasty-account-doc`, `tasty-account-envelope`, `tasty-account-hub`를 구현했다. `tasty-account-ffi`는 자리만 있고 구현은 없다.
 
 ## 의존 방향
 
@@ -38,8 +38,14 @@ Tasty Android ──> tasty-account-ffi ──┬─> tasty-account-doc
 | TOML(`doc`) | `toml_edit` | `0.22.27`, 기본 feature 끔, `parse`·`display` |
 | HTTP(`hub`) | `reqwest` | `=0.13.4`, 기본 feature 끔, `rustls`·`blocking` |
 | 바인딩(`ffi`) | `uniffi` | `=0.32.2`, 기본 feature 끔 |
-| 암호(`envelope`) | `chacha20poly1305`, `argon2`, `hkdf`, `hmac`, `sha2`, `zeroize` | 0.11, 0.6, 0.13, 0.13, 0.11, 1.9. 기본 feature 끔 |
-| 난수, 글자, JSON(`envelope`) | `getrandom`, `unicode-normalization`, `base64`, `serde_json` | 0.4, 0.1, 0.23, 1. 기본 feature 끔 |
+| 암호(`envelope`) | `chacha20poly1305`, `argon2`, `hkdf`, `hmac` | 0.11, 0.6, 0.13, 0.13. 기본 feature 끔 |
+| 해시, 비밀 지우기(`envelope`, `hub`) | `sha2`, `zeroize` | 0.11, 1.9. 기본 feature 끔 |
+| 난수, Base64, JSON(`envelope`, `hub`) | `getrandom`, `base64`, `serde_json` | 0.4, 0.23, 1. 기본 feature 끔 |
+| 글자 정규화(`envelope`) | `unicode-normalization` | 0.1. 기본 feature 끔 |
+| 요청과 응답 본문(`hub`) | `serde` | 1. 기본 feature와 `derive` |
+| 주소와 폼(`hub`) | `url` | 2 |
+| 계정 id와 요청 id(`hub`) | `uuid` | 1. 기본 feature 끔 |
+| `Retry-After`의 날짜(`hub`) | `httpdate` | 1 |
 
 - `reqwest`는 데스크톱 Tasty와 같은 판이다. 앱에 HTTP 구현이 두 벌 들어가지 않게 하기 위해서다. 판을 올릴 때는 데스크톱과 함께 올린다.
 - `hub`의 요청은 호출한 스레드를 막는다. 앱은 화면 스레드에서 부르지 않는다.
