@@ -1,0 +1,61 @@
+# 크레이트 구성
+
+## 크레이트
+
+| 크레이트 | 경로 | 맡는 것 | 명세 |
+|---|---|---|---|
+| `tasty-account-doc` | `crates/tasty-account-doc` | 설정 문서 읽기·쓰기, 섹션 타입과 검사, 원문을 보존하는 합치기, 동작 등록부 | [설정 문서](document.md), [섹션](sections.md), [단축키 동작](actions.md) |
+| `tasty-account-envelope` | `crates/tasty-account-envelope` | 봉투 만들기·풀기, 데이터 키 잠그기, 복구 키, 계정 키 상태 | [암호화 봉투](envelope.md) |
+| `tasty-account-hub` | `crates/tasty-account-hub` | 앱 로그인, 토큰 갱신, 저장 칸 API | [Hub API](hub-api.md) |
+| `tasty-account-ffi` | `crates/tasty-account-ffi` | 위 셋의 UniFFI 바인딩 | 이 문서 |
+
+지금은 크레이트의 자리만 있고 구현은 없다.
+
+## 의존 방향
+
+```text
+데스크톱 Tasty ──┬─> tasty-account-doc
+                 ├─> tasty-account-envelope
+                 └─> tasty-account-hub
+
+Tasty Android ──> tasty-account-ffi ──┬─> tasty-account-doc
+                                      ├─> tasty-account-envelope
+                                      └─> tasty-account-hub
+```
+
+- `doc`, `envelope`, `hub`는 서로 의존하지 않는다.
+  - `envelope`는 문서를 바이트로만 다룬다. TOML을 읽지 않는다.
+  - `hub`는 칸의 내용과 키 상태를 바이트와 JSON으로 나른다. 봉투를 풀거나 문서를 읽지 않는다.
+- `ffi`만 셋에 의존한다. 셋을 이어 쓰는 순서(받기 → 풀기 → 합치기 → 잠그기 → 올리기)는 앱이 정한다.
+- tasty 레포와 tasty-android 레포의 크레이트에 의존하지 않는다. 두 앱이 이 레포에 의존하므로 반대로 가면 순환이 된다. `bash scripts/check.sh no-app-deps`가 검사한다.
+- 앱 내부 설정과 섹션 사이의 변환은 각 앱에 둔다. 이 레포는 앱의 저장 형식을 모른다.
+- 기기의 보안 저장소(OS 키체인, Android Keystore), 화면, 브라우저 열기도 앱이 맡는다. 데스크톱 로그인의 루프백 수신은 `hub`가 맡는다.
+
+## 의존 크레이트
+
+| 쓰임 | 크레이트 | 판 |
+|---|---|---|
+| HTTP(`hub`) | `reqwest` | `=0.13.4`, 기본 feature 끔, `rustls`·`blocking` |
+| 바인딩(`ffi`) | `uniffi` | `=0.32.2`, 기본 feature 끔 |
+
+- `reqwest`는 데스크톱 Tasty와 같은 판이다. 앱에 HTTP 구현이 두 벌 들어가지 않게 하기 위해서다. 판을 올릴 때는 데스크톱과 함께 올린다.
+- `hub`의 요청은 호출한 스레드를 막는다. 앱은 화면 스레드에서 부르지 않는다.
+- 암호와 TOML 크레이트는 구현할 때 정한다. 고르는 판은 [의존 고정](versioning.md#의존-고정) 규칙을 따른다.
+
+## Android 바인딩
+
+- 앱의 네이티브 라이브러리는 하나다. 앱 크레이트(cdylib)가 `tasty-account-ffi`를 rlib으로 링크한다. [tasty-network](https://github.com/tasty-terminal/tasty-network)의 `tasty-net-ffi`와 같은 방식이다.
+- 앱 크레이트의 루트에 `use tasty_account_ffi as _;`를 둔다. 코드에서 직접 부르지 않는 크레이트의 바인딩 심볼이 링크에서 빠지지 않게 한다.
+- 네임스페이스는 `tasty_account`다(`uniffi::setup_scaffolding!("tasty_account")`). 같은 라이브러리에 든 다른 바인딩과 겹치지 않는다.
+- 한 앱의 모든 UniFFI 크레이트와 코드 생성기는 같은 `uniffi` 판을 쓴다. 판을 올릴 때는 `tasty-net-ffi`, 앱과 함께 올린다.
+- 이 크레이트는 프로세스 전역 상태(로거, 비동기 런타임, 패닉 훅)를 설치하지 않는다. 전역 설정은 앱이 한다.
+- 인증서 검증은 예외다. `reqwest`의 `rustls` feature는 `rustls-platform-verifier`로 운영체제의 인증서 저장소를 쓴다. Android에서는 이 크레이트의 Kotlin 구성 요소를 앱에 넣고, 첫 HTTPS 요청 전에 앱의 Context로 초기화해야 한다. 초기화 함수를 `ffi`가 내보낼지 앱 크레이트가 직접 부를지는 구현할 때 정한다.
+
+## 지원 대상
+
+| 플랫폼 | target |
+|---|---|
+| 데스크톱 | Linux, macOS, Windows |
+| Android | `aarch64-linux-android`, `x86_64-linux-android` |
+
+Android target은 CI가 cross check로 확인한다([CI](../dev-guide/ci.md)).

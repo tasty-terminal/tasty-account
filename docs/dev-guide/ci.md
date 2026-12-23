@@ -19,7 +19,7 @@
 
 ## 의존 검사
 
-- `no-app-deps`는 `cargo metadata`를 읽어 앱 레포를 가리키는 git 의존과 이 workspace 밖을 가리키는 path 의존이 없는지 본다. 앱 레포는 저장소 이름이 `tasty`나 `tasty-android`인지로 판정한다. 호스트와 소유자는 가리지 않고 로컬 저장소(`git+file`)도 같다. 위반을 알릴 때는 주소의 사용자 정보와 쿼리를 빼고 호스트와 저장소 경로만 보인다. 판정 전에 고정 사례로 자체 시험을 돈다.
+- `no-app-deps`는 `cargo metadata`를 읽어 앱 레포를 가리키는 git 의존과 이 workspace 밖을 가리키는 path 의존이 없는지 본다. 앱 레포는 저장소 이름이 `tasty`나 `tasty-android`인지로 판정한다. 호스트와 소유자는 가리지 않고 로컬 저장소(`git+file`)도 같다. 위반을 알릴 때는 주소의 사용자 정보와 쿼리를 빼고 호스트와 저장소 경로만 보인다. 판정 전에 고정 사례로 자체 시험을 돈다. 규칙은 [크레이트 구성](../spec/crates.md#의존-방향)에 있다.
 - `deny`는 `deny.toml`로 라이선스, 금지 의존, 출처를 본다. 보안 공지(advisories)는 보지 않는다. 커밋과 무관하게 새 공지로 실패할 수 있기 때문이다. cargo-deny는 잡에 적은 고정 판을 받아 SHA-256을 대조한다.
 
 ## 모바일 cross check

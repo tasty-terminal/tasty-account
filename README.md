@@ -6,6 +6,10 @@ The desktop app uses the crates through git dependencies. Tasty Android uses the
 
 Status: under construction.
 
+## Specification
+
+See the [specification](docs/spec/index.md) (in Korean): the settings document, the sections each platform exports, the encryption envelope, and the Hub API the apps call.
+
 ## Development
 
 After cloning, run once:

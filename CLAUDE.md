@@ -8,6 +8,7 @@
 - 공유 암호로 잠그는 암호화 봉투와 복구 키를 맡는다.
 - Tasty Hub에 앱으로 로그인하고 계정의 저장 칸을 읽고 쓰는 클라이언트를 맡는다.
 - Tasty Android에는 UniFFI 바인딩으로 같은 코드를 준다.
+- 명세의 정본은 [명세](docs/spec/index.md)다. 크레이트 이름·경로·의존 방향은 [크레이트 구성](docs/spec/crates.md)을 따른다.
 
 ## 의존 규칙
 
@@ -22,6 +23,7 @@
 
 - 모든 크레이트가 workspace 버전 하나를 쓰고 crates.io에 올리지 않는다(`publish = false`).
 - 태그는 `v<semver>`이고 `main`의 버전 커밋에만 붙인다. 버전 커밋을 먼저 push하고 그 커밋의 CI가 모두 success인 것을 본 뒤에 태그를 push한다.
+- 규칙의 정본은 [버전·호환](docs/spec/versioning.md)이다.
 
 ## Git 규칙
 
