@@ -358,7 +358,11 @@ fn slots_are_read_saved_and_cleared() {
             observed: None
         }
     ));
-    let ClearOutcome::Changed { current } = session.clear_slot(1, 7).unwrap() else {
+    let ClearOutcome::Changed {
+        current,
+        maybe_applied: false,
+    } = session.clear_slot(1, 7).unwrap()
+    else {
         panic!("not changed");
     };
     assert_eq!(current.slots[0].generation, 9);
@@ -376,6 +380,22 @@ fn slots_are_read_saved_and_cleared() {
         }
     );
     assert_eq!(hub.lines().len(), sent);
+}
+
+#[test]
+fn a_clear_refused_after_a_lost_response_may_have_happened() {
+    let (session, _hub) = session(vec![
+        None,
+        problem(412, "slot_generation_mismatch"),
+        overview(plain(2), [9, 2, 1], [false, true, true]),
+    ]);
+    assert!(matches!(
+        session.clear_slot(1, 7).unwrap(),
+        ClearOutcome::Changed {
+            maybe_applied: true,
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -530,7 +550,11 @@ fn a_key_change_is_committed_as_one_request() {
     });
     assert!(body["slots"][0]["payload"].is_string() && body["slots"][1]["payload"].is_null());
     let outcome = session.replace_key_state(request).unwrap();
-    let KeyStateOutcome::Superseded { current } = outcome else {
+    let KeyStateOutcome::Superseded {
+        current,
+        maybe_applied: false,
+    } = outcome
+    else {
         panic!("not superseded");
     };
     assert_eq!(current.key_epoch, 4);
@@ -851,7 +875,11 @@ fn a_commit_is_confirmed_by_reading_only() {
     assert_eq!((observed.key_epoch, observed.account_revision), (4, 6));
     assert_eq!((commit.key_epoch, commit.generations), (4, vec![6, 3, 2]));
     let outcome = session.confirm_key_state(request).unwrap();
-    let KeyStateOutcome::Superseded { current } = outcome else {
+    let KeyStateOutcome::Superseded {
+        current,
+        maybe_applied: true,
+    } = outcome
+    else {
         panic!("not superseded");
     };
     assert_eq!(current.key_epoch, 5);

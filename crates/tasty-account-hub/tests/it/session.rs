@@ -742,7 +742,9 @@ fn clear_checks_the_overview_after_a_conflict() {
                 assert_eq!(observed.key_epoch(), 2);
                 assert_eq!(observed.slot(slot_one()).generation, 6);
             }
-            ClearOutcome::Changed { .. } => assert!(!cleared, "{after}"),
+            ClearOutcome::Changed { maybe_applied, .. } => {
+                assert!(!cleared && maybe_applied, "{after}");
+            }
         }
         assert_eq!(server.lines()[1..], [CLEAR, CLEAR, OVERVIEW]);
     }
@@ -871,10 +873,108 @@ fn encrypted_change_is_confirmed_by_the_key_state() {
                 assert_eq!(commit.generations, [6, 3, 2]);
                 assert_eq!(observed.unwrap().slots[0].generation, 9);
             }
-            KeyStateOutcome::Superseded { .. } => assert!(!committed),
+            KeyStateOutcome::Superseded { maybe_applied, .. } => {
+                assert!(!committed && !maybe_applied);
+            }
         }
         assert_eq!(server.lines()[1..], [KEY_STATE, OVERVIEW]);
     }
+}
+
+/// Whether the first response is lost, and what `maybe_applied` has to be then.
+const LOST: [bool; 2] = [false, true];
+
+fn lost_first(lost: bool, then: Vec<Reply>) -> Vec<Reply> {
+    lost.then_some(Reply::Drop)
+        .into_iter()
+        .chain(then)
+        .collect()
+}
+
+#[test]
+fn a_refused_clear_tells_whether_it_may_have_happened() {
+    let filled = || json(200, overview(plain(1), [7, 2, 1], [false, true, true]));
+    for lost in LOST {
+        for refusal in [problem(412, "slot_generation_mismatch"), conflict()] {
+            let (session, _, server) = started(lost_first(lost, vec![refusal, filled()]));
+            match session.clear_slot(slot_one(), 5).unwrap() {
+                ClearOutcome::Changed {
+                    current,
+                    maybe_applied,
+                } => {
+                    assert_eq!(current.slot(slot_one()).generation, 7);
+                    assert_eq!(maybe_applied, lost);
+                }
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(server.lines().len(), if lost { 4 } else { 3 });
+        }
+    }
+}
+
+#[test]
+fn a_refused_change_tells_whether_it_may_have_happened() {
+    for lost in LOST {
+        for (sent, now) in [
+            (encrypted("mine"), encrypted("theirs")),
+            (plain(2), plain(3)),
+        ] {
+            let now = json(200, overview(now, [7, 4, 3], [false, true, true]));
+            let (session, _, server) = started(lost_first(lost, vec![conflict(), now]));
+            match session.replace_key_state(&change(sent)).unwrap() {
+                KeyStateOutcome::Superseded { maybe_applied, .. } => {
+                    assert_eq!(maybe_applied, lost);
+                }
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(server.lines().len(), if lost { 4 } else { 3 });
+        }
+    }
+}
+
+/// The Hub did not carry out a request that it answered with 401.
+#[test]
+fn a_write_refused_after_a_refresh_did_not_happen() {
+    let script = || {
+        vec![
+            expired(),
+            json(200, tokens_json(2)),
+            conflict(),
+            json(200, overview(plain(3), [7, 4, 3], [false, true, true])),
+        ]
+    };
+    let (session, _, server) = started(script());
+    assert!(matches!(
+        session.replace_key_state(&change(plain(2))),
+        Ok(KeyStateOutcome::Superseded {
+            maybe_applied: false,
+            ..
+        })
+    ));
+    assert_eq!(server.lines()[1..], [KEY_STATE, TOKEN, KEY_STATE, OVERVIEW]);
+    let (session, _, server) = started(script());
+    assert!(matches!(
+        session.clear_slot(slot_one(), 5),
+        Ok(ClearOutcome::Changed {
+            maybe_applied: false,
+            ..
+        })
+    ));
+    assert_eq!(server.lines()[1..], [CLEAR, TOKEN, CLEAR, OVERVIEW]);
+}
+
+#[test]
+fn confirming_does_not_rule_out_that_the_change_happened() {
+    let now = overview(encrypted("theirs"), [7, 4, 3], [false, true, true]);
+    let (session, _, server) = started(vec![json(200, now)]);
+    assert!(matches!(
+        session.confirm_key_state(&change(encrypted("mine"))),
+        Ok(KeyStateOutcome::Superseded {
+            maybe_applied: true,
+            ..
+        })
+    ));
+    assert_eq!(server.lines()[1..], [OVERVIEW]);
 }
 
 #[test]
@@ -922,7 +1022,9 @@ fn plain_change_is_confirmed_by_the_slot_bytes() {
                 assert!(committed);
                 assert_eq!(observed.unwrap().key_epoch(), 2);
             }
-            KeyStateOutcome::Superseded { .. } => assert!(!committed),
+            KeyStateOutcome::Superseded { maybe_applied, .. } => {
+                assert!(!committed && !maybe_applied);
+            }
         }
         // The first difference decides.
         assert_eq!(server.lines().len(), if committed { 6 } else { 4 });

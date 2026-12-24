@@ -238,10 +238,17 @@ pub enum ClearOutcome {
         /// The account as it was read again. `None` after a success response.
         observed: Option<SettingsOverview>,
     },
-    /// The slot was not cleared because the slot or the key state changed. Show the new overview.
+    /// The Hub refused the request because the slot or the key state changed. Show the new overview.
     Changed {
         /// The account as it is now.
         current: SettingsOverview,
+        /// Whether the slot may have been cleared before it changed again: the first response was
+        /// lost, and the repetition was refused. Only if this is false may the app say that
+        /// nothing was cleared.
+        ///
+        /// This is about this call alone. If an earlier call for the same request ended as
+        /// `Unconfirmed`, the app has to remember that itself.
+        maybe_applied: bool,
     },
 }
 
@@ -266,6 +273,15 @@ pub enum KeyStateOutcome {
     Superseded {
         /// The account as it is now.
         current: SettingsOverview,
+        /// Whether the change may have been in effect before the account changed again: the first
+        /// response was lost, and the repetition was refused. Always true after
+        /// [`Session::confirm_key_state`], which sends no write and does not know how the
+        /// earlier one was answered. Only if this is false may the app say that the change was not
+        /// carried out.
+        ///
+        /// This is about this call alone. If an earlier call for the same request ended as
+        /// `Unconfirmed`, the app has to remember that itself.
+        maybe_applied: bool,
     },
 }
 
@@ -528,7 +544,10 @@ impl Session {
                             observed: Some(current),
                         }
                     } else {
-                        ClearOutcome::Changed { current }
+                        ClearOutcome::Changed {
+                            current,
+                            maybe_applied: lost,
+                        }
                     },
                 )
             }
@@ -587,7 +606,8 @@ impl Session {
         self.compare_key_state(change, UnconfirmedKind::NotRead)
     }
 
-    /// `kind` is the kind of the error if the account cannot be read.
+    /// `kind` is the kind of the error if the account cannot be read. It also tells whether the
+    /// change may have been carried out: not if the Hub refused the only sending.
     fn compare_key_state(
         &self,
         change: &KeyStateChange,
@@ -614,7 +634,10 @@ impl Session {
                 observed: Some(current),
             }
         } else {
-            KeyStateOutcome::Superseded { current }
+            KeyStateOutcome::Superseded {
+                current,
+                maybe_applied: kind != UnconfirmedKind::AccountConflict,
+            }
         })
     }
 

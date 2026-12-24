@@ -511,10 +511,17 @@ pub enum ClearOutcome {
         /// The account as it was read again. Null after a success response.
         observed: Option<SettingsOverview>,
     },
-    /// The slot was not cleared because the slot or the key state changed. Show the new overview.
+    /// The Hub refused the request because the slot or the key state changed. Show the new overview.
     Changed {
         /// The account as it is now.
         current: SettingsOverview,
+        /// Whether the slot may have been cleared before it changed again: the first response was
+        /// lost, and the repetition was refused. Only if this is false may the app say that
+        /// nothing was cleared.
+        ///
+        /// This is about this call alone. If an earlier call for the same request ended as
+        /// `Unconfirmed`, the app has to remember that itself.
+        maybe_applied: bool,
     },
 }
 
@@ -529,8 +536,12 @@ impl From<core::ClearOutcome> for ClearOutcome {
                 generation,
                 observed: observed.map(Into::into),
             },
-            O::Changed { current } => Self::Changed {
+            O::Changed {
+                current,
+                maybe_applied,
+            } => Self::Changed {
                 current: current.into(),
+                maybe_applied,
             },
         }
     }
@@ -569,6 +580,15 @@ pub enum KeyStateOutcome {
     Superseded {
         /// The account as it is now.
         current: SettingsOverview,
+        /// Whether the change may have been in effect before the account changed again: the first
+        /// response was lost, and the repetition was refused. Always true after
+        /// `HubSession.confirm_key_state`, which sends no write and does not know how the
+        /// earlier one was answered. Only if this is false may the app say that the change was not
+        /// carried out.
+        ///
+        /// This is about this call alone. If an earlier call for the same request ended as
+        /// `Unconfirmed`, the app has to remember that itself.
+        maybe_applied: bool,
     },
 }
 
@@ -584,8 +604,12 @@ impl From<core::KeyStateOutcome> for KeyStateOutcome {
                 },
                 observed: observed.map(Into::into),
             },
-            O::Superseded { current } => Self::Superseded {
+            O::Superseded {
+                current,
+                maybe_applied,
+            } => Self::Superseded {
                 current: current.into(),
+                maybe_applied,
             },
         }
     }
