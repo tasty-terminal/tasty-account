@@ -289,7 +289,7 @@ pub struct SettingsOverview {
     pub account_id: String,
     /// Rises with every change of a slot or of the key state.
     pub account_revision: u64,
-    /// The key state, null if the account never used the slots.
+    /// The key state, null if the account never saved a slot or turned the password on.
     pub key_state: Option<Arc<HubKeyState>>,
     /// The key epoch, also when the key state cannot be read. 0 without a key state.
     pub key_epoch: u64,

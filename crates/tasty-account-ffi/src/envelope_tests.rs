@@ -129,6 +129,24 @@ fn the_password_can_be_set_changed_renewed_and_removed() {
 }
 
 #[test]
+fn the_password_can_be_set_before_the_first_save() {
+    let change = enable_password(unused(), password("correct horse")).unwrap();
+    let state = change.key_state();
+    assert_eq!(
+        (state.mode(), state.key_epoch()),
+        (AccountMode::Encrypted, 1)
+    );
+    assert!(change.slots().iter().all(|slot| slot.payload.is_none()));
+    let unlocked = state
+        .unlock_with_recovery_key(ACCOUNT.into(), change.recovery_key().unwrap())
+        .unwrap();
+    assert_eq!(
+        unlocked.export_bytes(),
+        change.data_key().unwrap().export_bytes()
+    );
+}
+
+#[test]
 fn a_slot_is_sealed_for_the_next_generation() {
     let key = DataKey::from_bytes(vec![7; 32]).unwrap();
     let read = SlotContext {

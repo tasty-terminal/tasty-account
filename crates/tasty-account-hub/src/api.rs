@@ -54,8 +54,8 @@ pub struct SettingsOverview {
     pub account_id: Uuid,
     /// Rises with every change of a slot or of the key state.
     pub account_revision: u64,
-    /// Account key state, unchanged as the Hub returned it. `None` if the account never used the
-    /// slots.
+    /// Account key state, unchanged as the Hub returned it. `None` if the account never
+    /// saved a slot or turned the password on.
     pub key_state: Option<Value>,
     /// The slots in order.
     pub slots: [SlotSummary; 3],

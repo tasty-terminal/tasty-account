@@ -22,8 +22,8 @@ const KDF_VERSION: u64 = 19;
 
 /// The key state of an account, as the Hub keeps it.
 ///
-/// An account whose slots were never written has none. The Hub answers `null` then, which is
-/// `None` in this crate and not a `KeyState`.
+/// An account that never saved a slot or turned the password on has none. The Hub answers `null`
+/// then, which is `None` in this crate and not a `KeyState`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyState {
     /// The account is in plain mode.

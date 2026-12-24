@@ -210,6 +210,38 @@ fn turning_the_password_on_and_off() {
 }
 
 #[test]
+fn the_password_can_be_turned_on_before_the_first_save() {
+    let mut hub = Hub::new();
+    let short = enable_password(&hub.snapshot(), &Password::new("too short"), &mut OsRandom);
+    assert_eq!(short.unwrap_err(), Error::PasswordTooShort);
+
+    let on = enable_password(&hub.snapshot(), &password(), &mut OsRandom).unwrap();
+    let theirs = enable_password(&hub.snapshot(), &password(), &mut OsRandom).unwrap();
+    assert_eq!(hub.check(&on), CommitCheck::NotCommitted);
+    hub.commit(&on);
+    assert_eq!(hub.check(&on), CommitCheck::Committed);
+    assert_eq!(hub.check(&theirs), CommitCheck::NotCommitted);
+
+    let state = hub.key_state.as_ref().unwrap();
+    assert_eq!(
+        (state.mode(), state.key_epoch()),
+        (Mode::Encrypted, KeyEpoch::FIRST)
+    );
+    assert_eq!(
+        hub.slots,
+        std::array::from_fn(|_| (generation(1), None::<Vec<u8>>))
+    );
+    let key = unlock(&hub, &password()).unwrap();
+    assert_eq!(key.as_bytes(), data_key(&on).as_bytes());
+    let recovered = recover(&hub, recovery_key(&on)).unwrap();
+    assert_eq!(key.as_bytes(), recovered.as_bytes());
+
+    let key = SlotKey::Encrypted(data_key(&on));
+    hub.save(key, SlotNumber::Two, DOCUMENT);
+    assert_eq!(hub.documents(key), [None, Some(DOCUMENT.to_vec()), None]);
+}
+
+#[test]
 fn a_device_follows_a_password_turned_off_and_on_elsewhere() {
     let (mut hub, first) = encrypted();
     let old_key = data_key(&first);
@@ -377,6 +409,15 @@ fn changes_check_the_mode_and_the_new_password() {
         ..plain
     };
     let on = enable_password(&unknown, &password(), &mut OsRandom);
+    assert_eq!(on.unwrap_err(), Error::NoKeyState);
+    // Contents at generation 0 do not fit together either.
+    let mut filled = unknown;
+    filled.slots = [SlotSnapshot {
+        generation: Generation::ZERO,
+        payload: None,
+    }; 3];
+    filled.slots[2].payload = Some(b"TSP1\x01three");
+    let on = enable_password(&filled, &password(), &mut OsRandom);
     assert_eq!(on.unwrap_err(), Error::NoKeyState);
 }
 

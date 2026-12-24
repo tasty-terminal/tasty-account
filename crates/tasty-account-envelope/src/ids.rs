@@ -130,7 +130,7 @@ impl KeyEpoch {
 pub struct Generation(u64);
 
 impl Generation {
-    /// The generation of a slot that was never written.
+    /// The generation of every slot of an account without a key state.
     pub const ZERO: Self = Self(0);
 
     /// Checks the range, 0 to [`MAX_COUNTER`].

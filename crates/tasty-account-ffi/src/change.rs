@@ -176,6 +176,11 @@ pub fn first_write(
 }
 
 /// Turns encryption on, with a new password, data key and recovery key.
+///
+/// Also works for an account that never saved a slot or turned the password on: the change then
+/// makes its first key state and leaves the three slots empty. Check the account against the device
+/// record first: this device may remember a key state. An account without a key state whose slots
+/// were written to fails with [`EnvelopeFailure::NoKeyState`].
 #[uniffi::export]
 pub fn enable_password(
     account: AccountSnapshot,

@@ -124,6 +124,13 @@ impl KeyChange {
     }
 }
 
+/// Whether nothing was ever written to the account: no key state, and three empty slots at
+/// generation 0.
+fn never_used(account: &AccountSnapshot<'_>) -> bool {
+    let untouched = |s: &SlotSnapshot<'_>| s.generation == Generation::ZERO && s.payload.is_none();
+    account.key_state.is_none() && account.slots.iter().all(untouched)
+}
+
 /// The first save of an account that has no key state: fills one slot and leaves the others empty.
 ///
 /// Fails with [`Error::NotFirstWrite`] if the account has a key state or was written to. Whether
@@ -136,8 +143,7 @@ pub fn first_write(
     document: &[u8],
     random: &mut dyn RandomSource,
 ) -> Result<KeyChange, Error> {
-    let untouched = |s: &SlotSnapshot<'_>| s.generation == Generation::ZERO && s.payload.is_none();
-    if account.key_state.is_some() || !account.slots.iter().all(untouched) {
+    if !never_used(account) {
         return Err(Error::NotFirstWrite);
     }
     let documents = SlotNumber::ALL.map(|s| (s == slot).then_some(document));
@@ -152,17 +158,30 @@ pub fn first_write(
 }
 
 /// Turns encryption on: plain to encrypted, with a new password, data key and recovery key.
+///
+/// Also works for an account that never saved a slot or turned the password on: the change then
+/// makes its first key state and leaves the three slots empty. Whether the device remembers a key
+/// state for this account has to be checked before
+/// ([`DeviceRecord::check`](crate::DeviceRecord::check) fails with
+/// [`DeviceAlert::KeyStateMissing`](crate::DeviceAlert::KeyStateMissing)). An account without a
+/// key state whose slots were written to fails with [`Error::NoKeyState`].
 pub fn enable_password(
     account: &AccountSnapshot<'_>,
     new_password: &Password,
     random: &mut dyn RandomSource,
 ) -> Result<KeyChange, Error> {
-    rebuild(
-        account,
-        SlotKey::Plain,
-        NewMode::Encrypted(new_password),
-        random,
-    )
+    let mode = NewMode::Encrypted(new_password);
+    if never_used(account) {
+        return build(
+            account.account_id,
+            KeyEpoch::FIRST,
+            account.slots.map(|s| s.generation),
+            [None; 3],
+            mode,
+            random,
+        );
+    }
+    rebuild(account, SlotKey::Plain, mode, random)
 }
 
 /// Turns encryption off: the server can read the slots afterwards.
