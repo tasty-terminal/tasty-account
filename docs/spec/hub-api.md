@@ -58,7 +58,9 @@ OAuth 2.0 인가 코드와 PKCE(S256)를 쓰는 공개 클라이언트다. 시�
 3. 승인하면 `redirect_uri?code=<코드>&state=<state>`로 이동한다.
 4. 거부하면 `redirect_uri?error=access_denied&state=<state>`로 이동한다.
 
-- `client_id`나 `redirect_uri`가 틀리면 리다이렉트하지 않고 브라우저에 오류를 보인다. 그 밖의 잘못된 요청은 `error`를 붙여 돌려보낸다(RFC 6749 4.1.2.1).
+- `client_id`나 `redirect_uri`가 틀리면 앱으로 보내지 않고 Hub 웹이 브라우저에 오류를 보인다. 둘 다 맞으면 그 밖의 잘못된 요청은 `redirect_uri`에 `error`를 붙여 302로 돌려보낸다(RFC 6749 4.1.2.1).
+- `state`가 규칙에 어긋난 요청은 `error=invalid_request`로 돌려보낸다. 받은 `state`가 하나뿐이고 비어 있지 않으며 512자 이하이면 그 값을 그대로 `state`로 붙인다. 없거나, 비었거나, 두 번 이상 왔거나, 512자를 넘으면 `state`를 붙이지 않는다.
+- `state`가 규칙에 맞고 다른 값이 틀린 오류에도 받은 `state`를 그대로 붙인다.
 - 앱은 콜백에서 응답 인자(`code`, `state`, `error`, `error_description`, `error_uri`)를 뺀 URI 전체가 요청에 쓴 `redirect_uri`와 같은지, `state`가 자기가 만든 값과 같은지 확인한다. 하나라도 다르면 버리고 계속 기다린다. 한 번 받은 뒤의 콜백은 무시한다.
 - 새 로그인을 시작하면 앞선 로그인 시도는 취소한다. 사용자가 취소하거나 10분이 지나면 수신을 닫는다.
 
