@@ -194,14 +194,22 @@ impl From<ApiError> for SessionError {
 }
 
 /// Result of [`Session::save_slot`].
+///
+/// If `observed` is set, this call got no success response: the session read again after a conflict
+/// and found that the save is in effect. Compare what it read with what the device remembers before
+/// using it, like every other answer of the Hub. The state may be older than the remembered one.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SaveOutcome {
     /// The slot holds the payload that was sent.
     Saved {
         /// Generation of the slot.
         generation: u64,
+        /// The slot as it was read again. `None` after a success response.
+        observed: Option<SlotContent>,
     },
-    /// Another device saved first. Show the current content and ask the user before saving again.
+    /// The slot has other content than this save. Another device saved first, or, when the response
+    /// to a sending was lost, this save took effect and another device then saved over it. Show the
+    /// current content and ask the user before saving again.
     SlotChanged {
         /// The slot as it is now.
         current: SlotContent,
@@ -217,12 +225,18 @@ pub enum SaveOutcome {
 }
 
 /// Result of [`Session::clear_slot`].
+///
+/// If `observed` is set, this call got no success response: the session read again after a conflict
+/// and found that the slot was cleared. Compare what it read with what the device remembers before
+/// using it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClearOutcome {
     /// The slot is empty.
     Cleared {
         /// Generation of the slot.
         generation: u64,
+        /// The account as it was read again. `None` after a success response.
+        observed: Option<SettingsOverview>,
     },
     /// The slot was not cleared because the slot or the key state changed. Show the new overview.
     Changed {
@@ -231,11 +245,23 @@ pub enum ClearOutcome {
     },
 }
 
-/// Result of [`Session::replace_key_state`].
+/// Result of [`Session::replace_key_state`] and [`Session::confirm_key_state`].
+///
+/// If `observed` is set, this call got no success response: the session read again and found that
+/// the change is in effect. Compare what it read with what the device remembers before using it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyStateOutcome {
     /// The change is in effect. Only now show a new recovery key as final.
-    Committed(KeyStateCommit),
+    Committed {
+        /// The numbers of the change. `generations` are the ones the change gave to the slots. If
+        /// `observed` is set, `account_revision` is the one that was read again, and the
+        /// generations the slots have now are in `observed.slots`: they are higher if another
+        /// device has saved since.
+        commit: KeyStateCommit,
+        /// The account as it was read again. `None` after a success response. For a key state that
+        /// is not encrypted, this is the overview read before the slots were compared one by one.
+        observed: Option<SettingsOverview>,
+    },
     /// The change is not in effect. Drop the new keys and start over from `current`.
     Superseded {
         /// The account as it is now.
@@ -438,7 +464,10 @@ impl Session {
         let (lost, result) =
             self.write(|token| self.client.save_slot(token, save), is_slot_conflict);
         match result {
-            Ok(generation) => Ok(SaveOutcome::Saved { generation }),
+            Ok(generation) => Ok(SaveOutcome::Saved {
+                generation,
+                observed: None,
+            }),
             Err(SessionError::Api(e)) if e.status() == Some(412) => {
                 let current = self
                     .read_slot(save.slot)
@@ -446,6 +475,7 @@ impl Session {
                 Ok(if current.payload.as_ref() == Some(&save.payload) {
                     SaveOutcome::Saved {
                         generation: current.generation,
+                        observed: Some(current),
                     }
                 } else {
                     SaveOutcome::SlotChanged { current }
@@ -479,7 +509,10 @@ impl Session {
             is_slot_conflict,
         );
         match result {
-            Ok(generation) => Ok(ClearOutcome::Cleared { generation }),
+            Ok(generation) => Ok(ClearOutcome::Cleared {
+                generation,
+                observed: None,
+            }),
             Err(SessionError::Api(e)) if is_slot_conflict(&e) => {
                 let current = self
                     .overview()
@@ -492,6 +525,7 @@ impl Session {
                     {
                         ClearOutcome::Cleared {
                             generation: now.generation,
+                            observed: Some(current),
                         }
                     } else {
                         ClearOutcome::Changed { current }
@@ -524,7 +558,10 @@ impl Session {
             |e| e.status() == Some(409),
         );
         match result {
-            Ok(commit) => Ok(KeyStateOutcome::Committed(commit)),
+            Ok(commit) => Ok(KeyStateOutcome::Committed {
+                commit,
+                observed: None,
+            }),
             Err(SessionError::Api(e)) if e.status() == Some(409) => {
                 self.compare_key_state(change, conflict_kind(lost, &e))
             }
@@ -568,11 +605,14 @@ impl Session {
             }
         }
         Ok(if same {
-            KeyStateOutcome::Committed(KeyStateCommit {
-                account_revision: current.account_revision,
-                key_epoch: current.key_epoch(),
-                generations: change.new_generations(),
-            })
+            KeyStateOutcome::Committed {
+                commit: KeyStateCommit {
+                    account_revision: current.account_revision,
+                    key_epoch: current.key_epoch(),
+                    generations: change.new_generations(),
+                },
+                observed: Some(current),
+            }
         } else {
             KeyStateOutcome::Superseded { current }
         })

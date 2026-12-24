@@ -626,7 +626,10 @@ fn save_succeeds() {
     let (session, _, _server) = started(vec![json(200, value!({ "generation": 6 }))]);
     assert_eq!(
         session.save_slot(&save()),
-        Ok(SaveOutcome::Saved { generation: 6 })
+        Ok(SaveOutcome::Saved {
+            generation: 6,
+            observed: None
+        })
     );
 }
 
@@ -635,7 +638,10 @@ fn lost_save_is_repeated_with_the_same_request() {
     let (session, _, server) = started(vec![Reply::Drop, json(200, value!({ "generation": 6 }))]);
     assert_eq!(
         session.save_slot(&save()),
-        Ok(SaveOutcome::Saved { generation: 6 })
+        Ok(SaveOutcome::Saved {
+            generation: 6,
+            observed: None
+        })
     );
     let requests = server.requests();
     assert_eq!(server.lines()[1..], [SAVE, SAVE]);
@@ -661,10 +667,18 @@ fn save_with_an_old_generation_compares_the_bytes() {
         problem(412, "slot_generation_mismatch"),
         slot_json(6, Some("b25l")),
     ]);
-    assert_eq!(
-        session.save_slot(&save()),
-        Ok(SaveOutcome::Saved { generation: 6 })
-    );
+    // The key epoch of the answer is below the one of the save. The app has to see that.
+    let save_in_epoch_2 = SlotSave::new(account(), slot_one(), 5, 2, b"one".to_vec()).unwrap();
+    match session.save_slot(&save_in_epoch_2).unwrap() {
+        SaveOutcome::Saved {
+            generation: 6,
+            observed: Some(slot),
+        } => {
+            assert_eq!((slot.generation, slot.key_epoch), (6, 1));
+            assert_eq!(slot.payload.as_deref(), Some(b"one".as_slice()));
+        }
+        other => panic!("{other:?}"),
+    }
     assert_eq!(server.lines()[1..], [SAVE, READ]);
 
     for payload in [Some("dHdv"), None] {
@@ -702,7 +716,7 @@ fn save_with_an_old_key_epoch_reads_the_overview() {
 
 #[test]
 fn clear_checks_the_overview_after_a_conflict() {
-    let empty_at = |generation| overview(plain(1), [generation, 2, 1], [true, true, true]);
+    let empty_at = |generation| overview(plain(2), [generation, 2, 1], [true, true, true]);
     for (status, code, after, cleared) in [
         (412, "slot_generation_mismatch", empty_at(6), true),
         (412, "slot_generation_mismatch", empty_at(7), false),
@@ -717,11 +731,19 @@ fn clear_checks_the_overview_after_a_conflict() {
         let (session, _, server) =
             started(vec![Reply::Drop, problem(status, code), json(200, &after)]);
         let outcome = session.clear_slot(slot_one(), 5).unwrap();
-        assert_eq!(
-            outcome == ClearOutcome::Cleared { generation: 6 },
-            cleared,
-            "{after}"
-        );
+        match outcome {
+            ClearOutcome::Cleared {
+                generation,
+                observed,
+            } => {
+                assert!(cleared, "{after}");
+                assert_eq!(generation, 6);
+                let observed = observed.unwrap();
+                assert_eq!(observed.key_epoch(), 2);
+                assert_eq!(observed.slot(slot_one()).generation, 6);
+            }
+            ClearOutcome::Changed { .. } => assert!(!cleared, "{after}"),
+        }
         assert_eq!(server.lines()[1..], [CLEAR, CLEAR, OVERVIEW]);
     }
 }
@@ -730,11 +752,42 @@ fn clear_checks_the_overview_after_a_conflict() {
 fn key_state_change_succeeds_after_a_lost_response() {
     let (session, _, server) = started(vec![Reply::Drop, json(200, commit(2))]);
     match session.replace_key_state(&change(plain(2))).unwrap() {
-        KeyStateOutcome::Committed(commit) => assert_eq!(commit.generations, [6, 3, 2]),
+        KeyStateOutcome::Committed { commit, observed } => {
+            assert_eq!(commit.generations, [6, 3, 2]);
+            assert_eq!(observed, None);
+        }
         other => panic!("{other:?}"),
     }
     let requests = server.requests();
     assert_eq!(requests[1].body, requests[2].body);
+}
+
+#[test]
+fn a_success_response_comes_without_an_observed_state() {
+    let (session, _, server) = started(vec![
+        json(200, value!({ "generation": 6 })),
+        json(200, value!({ "generation": 7 })),
+        json(200, commit(2)),
+    ]);
+    assert_eq!(
+        session.save_slot(&save()),
+        Ok(SaveOutcome::Saved {
+            generation: 6,
+            observed: None
+        })
+    );
+    assert_eq!(
+        session.clear_slot(slot_one(), 6),
+        Ok(ClearOutcome::Cleared {
+            generation: 7,
+            observed: None
+        })
+    );
+    assert!(matches!(
+        session.replace_key_state(&change(plain(2))),
+        Ok(KeyStateOutcome::Committed { observed: None, .. })
+    ));
+    assert_eq!(server.lines()[1..], [SAVE, CLEAR, KEY_STATE]);
 }
 
 /// The Hub compares the bytes of the body, so a call of the app for the same request has to send
@@ -811,9 +864,36 @@ fn encrypted_change_is_confirmed_by_the_key_state() {
         let outcome = session
             .replace_key_state(&change(encrypted("mine")))
             .unwrap();
-        assert_eq!(matches!(outcome, KeyStateOutcome::Committed(_)), committed);
+        match outcome {
+            KeyStateOutcome::Committed { commit, observed } => {
+                assert!(committed);
+                // What the change gave to the slots, and what they have now.
+                assert_eq!(commit.generations, [6, 3, 2]);
+                assert_eq!(observed.unwrap().slots[0].generation, 9);
+            }
+            KeyStateOutcome::Superseded { .. } => assert!(!committed),
+        }
         assert_eq!(server.lines()[1..], [KEY_STATE, OVERVIEW]);
     }
+}
+
+#[test]
+fn confirming_returns_the_account_it_read() {
+    let now = overview(encrypted("mine"), [9, 3, 2], [false, true, true]);
+    let (session, _, server) = started(vec![json(200, now)]);
+    match session
+        .confirm_key_state(&change(encrypted("mine")))
+        .unwrap()
+    {
+        KeyStateOutcome::Committed { commit, observed } => {
+            let observed = observed.unwrap();
+            assert_eq!(commit.generations, [6, 3, 2]);
+            assert_eq!(observed.slots[0].generation, 9);
+            assert_eq!(observed.account_revision, commit.account_revision);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(server.lines()[1..], [OVERVIEW]);
 }
 
 #[test]
@@ -837,7 +917,13 @@ fn plain_change_is_confirmed_by_the_slot_bytes() {
         });
         let (session, _) = restored(&server);
         let outcome = session.replace_key_state(&change(plain(2))).unwrap();
-        assert_eq!(matches!(outcome, KeyStateOutcome::Committed(_)), committed);
+        match outcome {
+            KeyStateOutcome::Committed { observed, .. } => {
+                assert!(committed);
+                assert_eq!(observed.unwrap().key_epoch(), 2);
+            }
+            KeyStateOutcome::Superseded { .. } => assert!(!committed),
+        }
         // The first difference decides.
         assert_eq!(server.lines().len(), if committed { 6 } else { 4 });
     }

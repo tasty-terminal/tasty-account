@@ -334,7 +334,13 @@ fn slots_are_read_saved_and_cleared() {
     assert_eq!((content.generation, content.key_epoch), (5, 1));
     let save = SlotSave::new(ACCOUNT.into(), 1, 5, 1, b"one".to_vec()).unwrap();
     let saved = session.save_slot(save.clone()).unwrap();
-    assert!(matches!(saved, SaveOutcome::Saved { generation: 6 }));
+    assert!(matches!(
+        saved,
+        SaveOutcome::Saved {
+            generation: 6,
+            observed: None
+        }
+    ));
     assert!(hub.body(2).contains(&save.request_id()));
     let SaveOutcome::SlotChanged { current } = session.save_slot(save.clone()).unwrap() else {
         panic!("not changed");
@@ -345,7 +351,13 @@ fn slots_are_read_saved_and_cleared() {
     };
     assert_eq!(current.key_epoch, 2);
     let cleared = session.clear_slot(1, 7).unwrap();
-    assert!(matches!(cleared, ClearOutcome::Cleared { generation: 8 }));
+    assert!(matches!(
+        cleared,
+        ClearOutcome::Cleared {
+            generation: 8,
+            observed: None
+        }
+    ));
     let ClearOutcome::Changed { current } = session.clear_slot(1, 7).unwrap() else {
         panic!("not changed");
     };
@@ -364,6 +376,62 @@ fn slots_are_read_saved_and_cleared() {
         }
     );
     assert_eq!(hub.lines().len(), sent);
+}
+
+#[test]
+fn a_success_found_by_reading_again_carries_what_was_read() {
+    let empty_slot_one = overview(plain(2), [8, 2, 1], [true, true, true]);
+    let password = SharePassword::from_utf8(b"correct horse".to_vec()).unwrap();
+    let change = start_over(
+        ACCOUNT.into(),
+        1,
+        vec![5, 2, 1],
+        NewMode::Encrypted { password },
+    )
+    .unwrap();
+    let sent: Value = serde_json::from_str(&change.key_state().json()).unwrap();
+    let (session, _hub) = session(vec![
+        problem(412, "slot_generation_mismatch"),
+        ok(json!({
+            "slot": 1, "generation": 6, "key_epoch": 1,
+            "saved_at": "2026-12-23T09:30:00Z", "payload": "b25l",
+        })),
+        problem(412, "slot_generation_mismatch"),
+        empty_slot_one,
+        problem(409, "account_revision_mismatch"),
+        overview(sent, [9, 3, 2], [false, true, true]),
+    ]);
+
+    let save = SlotSave::new(ACCOUNT.into(), 1, 5, 2, b"one".to_vec()).unwrap();
+    let SaveOutcome::Saved {
+        generation: 6,
+        observed: Some(slot),
+    } = session.save_slot(save).unwrap()
+    else {
+        panic!("not saved");
+    };
+    assert_eq!((slot.generation, slot.key_epoch), (6, 1));
+    assert_eq!(slot.payload.as_deref(), Some(b"one".as_slice()));
+
+    let ClearOutcome::Cleared {
+        generation: 8,
+        observed: Some(account),
+    } = session.clear_slot(1, 7).unwrap()
+    else {
+        panic!("not cleared");
+    };
+    assert_eq!(account.key_epoch, 2);
+
+    let request = KeyStateRequest::new(change, 6).unwrap();
+    let KeyStateOutcome::Committed {
+        commit,
+        observed: Some(account),
+    } = session.replace_key_state(request).unwrap()
+    else {
+        panic!("not committed");
+    };
+    assert_eq!(commit.generations, [6, 3, 2]);
+    assert_eq!(account.slots[0].generation, 9);
 }
 
 #[test]
@@ -438,7 +506,10 @@ fn a_key_change_is_committed_as_one_request() {
         problem(409, "account_revision_mismatch"),
         overview(plain(4), [5, 2, 1], [false, true, true]),
     ]);
-    let KeyStateOutcome::Committed { commit } = session.replace_key_state(request.clone()).unwrap()
+    let KeyStateOutcome::Committed {
+        commit,
+        observed: None,
+    } = session.replace_key_state(request.clone()).unwrap()
     else {
         panic!("not committed");
     };
@@ -770,9 +841,14 @@ fn a_commit_is_confirmed_by_reading_only() {
         overview(plain(5), [7, 4, 3], [true; 3]),
     ]);
     let outcome = session.confirm_key_state(request.clone()).unwrap();
-    let KeyStateOutcome::Committed { commit } = outcome else {
+    let KeyStateOutcome::Committed {
+        commit,
+        observed: Some(observed),
+    } = outcome
+    else {
         panic!("not committed");
     };
+    assert_eq!((observed.key_epoch, observed.account_revision), (4, 6));
     assert_eq!((commit.key_epoch, commit.generations), (4, vec![6, 3, 2]));
     let outcome = session.confirm_key_state(request).unwrap();
     let KeyStateOutcome::Superseded { current } = outcome else {

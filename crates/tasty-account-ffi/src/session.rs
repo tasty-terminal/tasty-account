@@ -449,14 +449,22 @@ impl KeyStateRequest {
 }
 
 /// Result of `HubSession.save_slot`.
+///
+/// If `observed` is set, this call got no success response: the session read again after a conflict
+/// and found that the save is in effect. Compare what it read with the device record before using
+/// it, like every other answer of the Hub. The state may be older than the recorded one.
 #[derive(Clone, Debug, uniffi::Enum)]
 pub enum SaveOutcome {
     /// The slot holds the payload that was sent.
     Saved {
         /// Generation of the slot.
         generation: u64,
+        /// The slot as it was read again. Null after a success response.
+        observed: Option<SlotContent>,
     },
-    /// Another device saved first. Show the current content and ask the user before saving again.
+    /// The slot has other content than this save. Another device saved first, or, when the response
+    /// to a sending was lost, this save took effect and another device then saved over it. Show the
+    /// current content and ask the user before saving again.
     SlotChanged {
         /// The slot as it is now.
         current: SlotContent,
@@ -473,7 +481,13 @@ impl From<core::SaveOutcome> for SaveOutcome {
     fn from(outcome: core::SaveOutcome) -> Self {
         use core::SaveOutcome as O;
         match outcome {
-            O::Saved { generation } => Self::Saved { generation },
+            O::Saved {
+                generation,
+                observed,
+            } => Self::Saved {
+                generation,
+                observed: observed.map(Into::into),
+            },
             O::SlotChanged { current } => Self::SlotChanged {
                 current: current.into(),
             },
@@ -485,12 +499,17 @@ impl From<core::SaveOutcome> for SaveOutcome {
 }
 
 /// Result of `HubSession.clear_slot`.
+///
+/// If `observed` is set, this call got no success response: the session read again after a conflict
+/// and found that the slot was cleared. Compare what it read with the device record before using it.
 #[derive(Clone, Debug, uniffi::Enum)]
 pub enum ClearOutcome {
     /// The slot is empty.
     Cleared {
         /// Generation of the slot.
         generation: u64,
+        /// The account as it was read again. Null after a success response.
+        observed: Option<SettingsOverview>,
     },
     /// The slot was not cleared because the slot or the key state changed. Show the new overview.
     Changed {
@@ -503,7 +522,13 @@ impl From<core::ClearOutcome> for ClearOutcome {
     fn from(outcome: core::ClearOutcome) -> Self {
         use core::ClearOutcome as O;
         match outcome {
-            O::Cleared { generation } => Self::Cleared { generation },
+            O::Cleared {
+                generation,
+                observed,
+            } => Self::Cleared {
+                generation,
+                observed: observed.map(Into::into),
+            },
             O::Changed { current } => Self::Changed {
                 current: current.into(),
             },
@@ -523,13 +548,22 @@ pub struct KeyStateCommit {
 }
 
 /// Result of `HubSession.replace_key_state` and `HubSession.confirm_key_state`.
+///
+/// If `observed` is set, this call got no success response: the session read again and found that
+/// the change is in effect. Compare what it read with the device record before using it.
 #[derive(Clone, Debug, uniffi::Enum)]
 pub enum KeyStateOutcome {
     /// The change is in effect. Only now replace the stored data key and show a new recovery key as
     /// final.
     Committed {
-        /// The new numbers.
+        /// The numbers of the change. `generations` are the ones the change gave to the slots. If
+        /// `observed` is set, `account_revision` is the one that was read again, and the
+        /// generations the slots have now are in `observed.slots`: they are higher if another
+        /// device has saved since.
         commit: KeyStateCommit,
+        /// The account as it was read again. Null after a success response. For a key state that is
+        /// not encrypted, this is the overview read before the slots were compared one by one.
+        observed: Option<SettingsOverview>,
     },
     /// The change is not in effect. Drop the new keys and start over from `current`.
     Superseded {
@@ -542,12 +576,13 @@ impl From<core::KeyStateOutcome> for KeyStateOutcome {
     fn from(outcome: core::KeyStateOutcome) -> Self {
         use core::KeyStateOutcome as O;
         match outcome {
-            O::Committed(commit) => Self::Committed {
+            O::Committed { commit, observed } => Self::Committed {
                 commit: KeyStateCommit {
                     account_revision: commit.account_revision,
                     key_epoch: commit.key_epoch,
                     generations: commit.generations.into(),
                 },
+                observed: observed.map(Into::into),
             },
             O::Superseded { current } => Self::Superseded {
                 current: current.into(),
