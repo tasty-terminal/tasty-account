@@ -32,8 +32,9 @@ mod token;
 
 pub use document::{
     DOCUMENT_FORMAT, DOCUMENT_VERSION, Document, Header, ImportError, LostValues,
-    MAX_DEVICE_NAME_CHARS, MAX_DOCUMENT_BYTES, MAX_SLOT_NAME_CHARS, OverwriteWarning, Provenance,
-    ReadSection, SaveInfo, SectionEntry, SectionState, WriteError,
+    MAX_DEVICE_NAME_CHARS, MAX_DOCUMENT_BYTES, MAX_LOST_PATH_CHARS, MAX_LOST_PATHS,
+    MAX_SLOT_NAME_CHARS, OverwriteWarning, Provenance, ReadSection, SaveInfo, SectionEntry,
+    SectionState, WriteError,
 };
 pub use error::{DocumentError, DropReason, Dropped, Problem, SectionError, ValueKind};
 pub use platform::{Platform, Target};

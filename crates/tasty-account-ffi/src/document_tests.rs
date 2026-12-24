@@ -314,9 +314,14 @@ fn overwriting_keeps_the_text_of_other_sections() {
         Some(vec![LostValues {
             kind: ValueKind::ActionShortcut,
             reason: DropReason::Unknown,
-            count: 1,
+            paths: vec!["keybindings.actions.later_action".into()],
+            unlisted: 0,
         }])
     );
+    let mut lost = warnings[1].lost.clone().unwrap().remove(0);
+    assert_eq!(lost.count(), 1);
+    lost.unlisted = 2;
+    assert_eq!(lost.count(), 3);
 
     let written = document
         .overwrite(info(), vec![language(Some("ko"))])

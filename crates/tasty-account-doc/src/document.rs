@@ -20,6 +20,10 @@ pub const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_DEVICE_NAME_CHARS: usize = 64;
 /// The longest slot name, in Unicode code points.
 pub const MAX_SLOT_NAME_CHARS: usize = 32;
+/// The most paths in one [`LostValues`].
+pub const MAX_LOST_PATHS: usize = 256;
+/// The longest path in a [`LostValues`], in Unicode code points.
+pub const MAX_LOST_PATH_CHARS: usize = 256;
 
 const HEAD: &str = "tasty_export";
 
@@ -177,22 +181,48 @@ pub struct OverwriteWarning {
     pub section: SectionKind,
     /// The platform that wrote it.
     pub written_by: Platform,
-    /// The values that this platform does not have and that would be gone, counted by kind.
+    /// The values that this platform does not have and that would be gone, grouped by kind.
     /// `None` when the section cannot be read: then all of it is replaced by something this app
     /// could not compare.
     pub lost: Option<Vec<LostValues>>,
 }
 
 /// Values of one kind that an overwrite would remove.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LostValues {
     /// The kind of value.
     pub kind: ValueKind,
     /// [`DropReason::NotOnThisPlatform`] for values of other platforms, [`DropReason::Unknown`]
-    /// for values this app does not know.
+    /// for values this app does not know, [`DropReason::UnstableName`] for rules of an application
+    /// whose name is ambiguous.
     pub reason: DropReason,
-    /// How many there are.
-    pub count: usize,
+    /// The dotted paths of the values, starting with the section name, in the order in which the
+    /// section is read. The app finds the name of a setting by its path. List items have their
+    /// index: `keybindings.sub_events[0]`.
+    ///
+    /// The document can come from another device, so a path can contain text that nobody checked.
+    /// Do not show a path that the app does not know. A key that is not a bare TOML key is quoted,
+    /// and control characters, line breaks and characters that change the text direction are
+    /// escaped in it. At most [`MAX_LOST_PATHS`] paths of at most [`MAX_LOST_PATH_CHARS`] are
+    /// listed. A longer path is left out, not cut, so every path here is a whole one.
+    pub paths: Vec<String>,
+    /// How many more values there are whose paths are not listed.
+    pub unlisted: usize,
+}
+
+impl LostValues {
+    /// How many values there are, listed or not.
+    pub fn count(&self) -> usize {
+        self.paths.len() + self.unlisted
+    }
+
+    fn add(&mut self, path: &str) {
+        if self.paths.len() < MAX_LOST_PATHS && path.chars().nth(MAX_LOST_PATH_CHARS).is_none() {
+            self.paths.push(path.to_owned());
+        } else {
+            self.unlisted += 1;
+        }
+    }
 }
 
 fn header_error(error: SectionError) -> DocumentError {
@@ -406,7 +436,7 @@ impl Document {
             Some(OverwriteWarning {
                 section: *kind,
                 written_by: provenance.platform,
-                lost: read.ok().map(|read| count_lost(&read.dropped)),
+                lost: read.ok().map(|read| group_lost(&read.dropped)),
             })
         };
         kinds.iter().filter_map(warning).collect()
@@ -554,22 +584,23 @@ fn read_kind(
     })
 }
 
-fn count_lost(dropped: &[Dropped]) -> Vec<LostValues> {
-    let mut counts = BTreeMap::new();
+fn group_lost(dropped: &[Dropped]) -> Vec<LostValues> {
+    let mut groups = BTreeMap::new();
     for value in dropped
         .iter()
         .filter(|d| d.reason != DropReason::Unreferenced)
     {
-        *counts.entry((value.kind, value.reason)).or_insert(0) += 1;
+        groups
+            .entry((value.kind, value.reason))
+            .or_insert_with(|| LostValues {
+                kind: value.kind,
+                reason: value.reason,
+                paths: Vec::new(),
+                unlisted: 0,
+            })
+            .add(&value.path);
     }
-    counts
-        .into_iter()
-        .map(|((kind, reason), count)| LostValues {
-            kind,
-            reason,
-            count,
-        })
-        .collect()
+    groups.into_values().collect()
 }
 
 /// The new text of one section and of its entry in the head.

@@ -212,7 +212,7 @@ pub struct OverwriteWarning {
     pub section: String,
     /// The platform that wrote it.
     pub written_by: Platform,
-    /// The values that Android does not have and that would be gone, counted by kind. Null when the
+    /// The values that Android does not have and that would be gone, grouped by kind. Null when the
     /// section cannot be read: then all of it is replaced by something this app could not compare.
     pub lost: Option<Vec<LostValues>>,
 }
@@ -223,10 +223,29 @@ pub struct LostValues {
     /// The kind of value.
     pub kind: ValueKind,
     /// [`DropReason::NotOnThisPlatform`] for values of other platforms, [`DropReason::Unknown`]
-    /// for values this app does not know.
+    /// for values this app does not know, [`DropReason::UnstableName`] for rules of an application
+    /// whose name is ambiguous.
     pub reason: DropReason,
-    /// How many there are.
-    pub count: u64,
+    /// The dotted paths of the values, starting with the section name, in the order in which the
+    /// section is read. The app finds the name of a setting by its path. List items have their
+    /// index: `keybindings.sub_events[0]`.
+    ///
+    /// The document can come from another device, so a path can contain text that nobody checked.
+    /// Do not show a path that the app does not know. A key that is not a bare TOML key is quoted,
+    /// and control characters, line breaks and characters that change the text direction are
+    /// escaped in it. At most 256 paths of at most 256 code points are listed. A longer path is
+    /// left out, not cut, so every path here is a whole one.
+    pub paths: Vec<String>,
+    /// How many more values there are whose paths are not listed.
+    pub unlisted: u64,
+}
+
+#[uniffi::export]
+impl LostValues {
+    /// How many values there are, listed or not.
+    pub fn count(&self) -> u64 {
+        count(self.paths.len()).saturating_add(self.unlisted)
+    }
 }
 
 impl From<core::OverwriteWarning> for OverwriteWarning {
@@ -234,7 +253,8 @@ impl From<core::OverwriteWarning> for OverwriteWarning {
         let lost = |lost: core::LostValues| LostValues {
             kind: lost.kind.into(),
             reason: lost.reason.into(),
-            count: count(lost.count),
+            paths: lost.paths,
+            unlisted: count(lost.unlisted),
         };
         Self {
             section: warning.section.name().to_owned(),

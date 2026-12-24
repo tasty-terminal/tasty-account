@@ -513,7 +513,7 @@ fn overwriting_another_platform_counts_what_is_lost() {
     assert_eq!(warnings[0].section, SectionKind::Keybindings);
     assert_eq!(warnings[0].written_by, Platform::Linux);
     let lost = warnings[0].lost.as_ref().unwrap();
-    let count = |kind| lost.iter().find(|l| l.kind == kind).map(|l| l.count);
+    let count = |kind| lost.iter().find(|l| l.kind == kind).map(LostValues::count);
     // The numbers of the example in the specification.
     assert_eq!(count(ValueKind::Action), Some(92));
     assert_eq!(count(ValueKind::PluginCommand), Some(3));
@@ -521,6 +521,13 @@ fn overwriting_another_platform_counts_what_is_lost() {
     assert_eq!(count(ValueKind::DragModifier), Some(1));
     assert_eq!(count(ValueKind::MacAltKey), Some(1));
     assert_eq!(count(ValueKind::SubEvent), None);
+    let paths = |kind| &lost.iter().find(|l| l.kind == kind).unwrap().paths;
+    assert_eq!(paths(ValueKind::Action).len(), 92);
+    assert_eq!(paths(ValueKind::MacAltKey), &["keybindings.mac.alt_key"]);
+    assert_eq!(
+        paths(ValueKind::PluginCommand),
+        &["a", "b", "c"].map(|c| format!("keybindings.plugin_commands.\"example.viewer\".{c}"))
+    );
     assert!(
         lost.iter()
             .all(|l| l.reason == DropReason::NotOnThisPlatform)
@@ -563,7 +570,7 @@ fn values_a_desktop_would_drop_are_lost_too() {
     );
     let warnings = old.overwrite_warnings(&[SectionKind::Keybindings], &target);
     let lost = warnings[0].lost.as_ref().unwrap().iter();
-    let lost: Vec<_> = lost.map(|l| (l.kind, l.reason, l.count)).collect();
+    let lost: Vec<_> = lost.map(|l| (l.kind, l.reason, l.count())).collect();
     assert_eq!(
         lost,
         [
@@ -587,8 +594,68 @@ fn overwriting_what_cannot_be_read_has_no_counts() {
     let warnings = old.overwrite_warnings(&[SectionKind::General], &Target::new(Platform::Linux));
     let lost = warnings[0].lost.as_ref().unwrap();
     assert_eq!(lost.len(), 2);
-    assert_eq!((lost[0].kind, lost[0].count), (ValueKind::MacSetting, 2));
-    assert_eq!((lost[1].kind, lost[1].count), (ValueKind::UnknownKey, 1));
+    assert_eq!((lost[0].kind, lost[0].count()), (ValueKind::MacSetting, 2));
+    assert_eq!(
+        lost[0].paths,
+        ["general.option_as_meta", "general.link_click_modifier"]
+    );
+    assert_eq!((lost[1].kind, lost[1].count()), (ValueKind::UnknownKey, 1));
+    assert_eq!(lost[1].paths, ["general.newer"]);
+}
+
+/// What overwriting a `general` section with these unknown keys would remove.
+fn lost_keys(keys: impl IntoIterator<Item = String>) -> LostValues {
+    let lines: String = keys.into_iter().map(|k| format!("{k} = 1\n")).collect();
+    let old = with_section("general", "macos", &format!("[general]\n{lines}"));
+    let mut warnings =
+        old.overwrite_warnings(&[SectionKind::General], &Target::new(Platform::Linux));
+    let mut lost = warnings.remove(0).lost.unwrap();
+    assert_eq!(lost.len(), 1);
+    lost.remove(0)
+}
+
+#[test]
+fn the_list_of_lost_values_is_limited_but_all_are_counted() {
+    let key = |i: usize| format!("k{i}");
+    let lost = lost_keys((0..MAX_LOST_PATHS).map(key));
+    assert_eq!((lost.paths.len(), lost.unlisted), (MAX_LOST_PATHS, 0));
+    let lost = lost_keys((0..MAX_LOST_PATHS + 3).map(key));
+    assert_eq!((lost.paths.len(), lost.unlisted), (MAX_LOST_PATHS, 3));
+    assert_eq!(lost.count(), MAX_LOST_PATHS + 3);
+    assert_eq!(lost.paths[0], "general.k0");
+
+    // A path that is too long is not cut: the rest could be the path of another value.
+    let longest = "x".repeat(MAX_LOST_PATH_CHARS - "general.".len());
+    let lost = lost_keys([format!("{longest}x"), longest.clone(), "short".into()]);
+    assert_eq!(
+        lost.paths,
+        [format!("general.{longest}"), "general.short".into()]
+    );
+    assert_eq!((lost.unlisted, lost.count()), (1, 3));
+}
+
+#[test]
+fn paths_of_lost_values_have_no_control_characters() {
+    let keys = [
+        r#""a\nb""#,
+        r#""\u001b[31m""#,
+        r#""\u202e\u2066""#,
+        r#""\u2028\u0085""#,
+        r#""q\"d.e""#,
+        r#""한글""#,
+    ];
+    let lost = lost_keys(keys.map(str::to_owned));
+    assert_eq!(
+        lost.paths,
+        [
+            r#"general."a\nb""#,
+            r#"general."\u{1b}[31m""#,
+            r#"general."\u{202e}\u{2066}""#,
+            r#"general."\u{2028}\u{85}""#,
+            r#"general."q\"d.e""#,
+            r#"general."한글""#,
+        ]
+    );
 }
 
 #[test]
