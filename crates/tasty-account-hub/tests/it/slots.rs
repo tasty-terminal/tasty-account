@@ -288,6 +288,33 @@ fn numbers_inside_a_string_are_not_accepted_at_any_depth() {
 }
 
 #[test]
+fn a_key_state_the_parser_cannot_read_is_not_accepted() {
+    let with = |unknown: &str| {
+        overview(value!("KEY-STATE"), [5, 2, 1], [false, true, true])
+            .to_string()
+            .replace(
+                "\"KEY-STATE\"",
+                &format!(r#"{{"v":1,"mode":"plain","key_epoch":1,"x":{unknown}}}"#),
+            )
+    };
+    // The response and the key state are two levels themselves.
+    let nested = |levels: usize| "[".repeat(levels - 2) + &"]".repeat(levels - 2);
+    for (unknown, accepted) in [
+        (nested(127), true),
+        (nested(128), false),
+        (r#""\ud83d\ude00""#.to_owned(), true),
+        (r#""\ud83d""#.to_owned(), false),
+        (r#""\ude00""#.to_owned(), false),
+        (r#"{"\ud83d":1}"#.to_owned(), false),
+    ] {
+        let server = TestServer::script(vec![json(200, with(&unknown))]);
+        let result = server.client().overview(&access());
+        assert_eq!(result.is_ok(), accepted, "{unknown}");
+        assert!(accepted || is_unreadable(result), "{unknown}");
+    }
+}
+
+#[test]
 fn contradictory_slots_are_not_accepted() {
     let time = "2026-12-23T09:30:00Z";
     let server = TestServer::script(
