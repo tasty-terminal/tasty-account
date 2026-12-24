@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json as value};
 use tasty_account_hub::{
-    AccessToken, ApiError, InvalidInput, KeyStateChange, MAX_COUNTER, MAX_KEY_STATE_BYTES,
-    MAX_PAYLOAD_BYTES, NextStep, ProblemCode, SlotId, SlotReplacement, SlotSave, TransientKind,
-    Uuid,
+    AccessToken, AccountProfile, ApiError, InvalidInput, KeyStateChange, LoginProvider,
+    MAX_COUNTER, MAX_DISPLAY_NAME_CHARS, MAX_KEY_STATE_BYTES, MAX_PAYLOAD_BYTES, NextStep,
+    ProblemCode, SlotId, SlotReplacement, SlotSave, TransientKind, Uuid,
 };
 
 use crate::server::{ACCOUNT, Reply, TestServer, access, json, problem, rate_limited};
@@ -27,7 +27,10 @@ pub fn overview(key_state: Value, generations: [u64; 3], empty: [bool; 3]) -> Va
             })
         })
         .collect();
-    value!({ "account_id": ACCOUNT, "account_revision": 6, "key_state": key_state, "slots": slots })
+    value!({
+        "account_id": ACCOUNT, "account": { "display_name": "mina", "login_provider": "github" },
+        "account_revision": 6, "key_state": key_state, "slots": slots
+    })
 }
 
 pub fn plain(epoch: u64) -> Value {
@@ -139,6 +142,140 @@ fn incomplete_overviews_are_not_accepted() {
     ] {
         let server = TestServer::script(vec![json(200, &body)]);
         assert!(is_unreadable(server.client().overview(&access())), "{body}");
+    }
+}
+
+/// The profile in the answer to an overview with this text as the `account` field.
+fn read_account(account: &str) -> Result<AccountProfile, ApiError> {
+    let mut body = overview(plain(1), [5, 2, 1], [false, true, true]);
+    body["account"] = value!("ACCOUNT");
+    let body = body.to_string().replace("\"ACCOUNT\"", account);
+    let server = TestServer::script(vec![json(200, body)]);
+    let overview = server.client().overview(&access())?;
+    Ok(overview.account)
+}
+
+fn read_name(name: &str) -> Option<String> {
+    let account = value!({ "display_name": name, "login_provider": "github" });
+    read_account(&account.to_string()).unwrap().display_name
+}
+
+#[test]
+fn the_account_has_a_name_and_a_login_service() {
+    for (text, provider) in [
+        ("github", LoginProvider::Github),
+        ("google", LoginProvider::Google),
+        ("naver", LoginProvider::Naver),
+        // A service this version does not know is not an error.
+        ("example", LoginProvider::Other),
+        ("GitHub", LoginProvider::Other),
+        ("", LoginProvider::Other),
+    ] {
+        let account = value!({ "display_name": "미나 Kim", "login_provider": text, "new": 1 });
+        let expected = AccountProfile {
+            display_name: Some("미나 Kim".into()),
+            login_provider: provider,
+        };
+        assert_eq!(read_account(&account.to_string()), Ok(expected), "{text}");
+    }
+}
+
+#[test]
+fn an_account_with_absent_or_wrong_fields_is_not_accepted() {
+    let mut without_account = overview(plain(1), [5, 2, 1], [false, true, true]);
+    without_account.as_object_mut().unwrap().remove("account");
+    let server = TestServer::script(vec![json(200, without_account)]);
+    assert!(is_unreadable(server.client().overview(&access())));
+    for account in [
+        "null",
+        r#""mina""#,
+        r#"["mina","github"]"#,
+        "{}",
+        r#"{"display_name":"mina"}"#,
+        r#"{"login_provider":"github"}"#,
+        r#"{"display_name":null,"login_provider":"github"}"#,
+        r#"{"display_name":1,"login_provider":"github"}"#,
+        r#"{"display_name":[109,105],"login_provider":"github"}"#,
+        r#"{"display_name":{},"login_provider":"github"}"#,
+        r#"{"display_name":"mina","login_provider":null}"#,
+        r#"{"display_name":"mina","login_provider":1}"#,
+        r#"{"display_name":"mina","login_provider":["github"]}"#,
+    ] {
+        assert!(is_unreadable(read_account(account)), "{account}");
+    }
+}
+
+#[test]
+fn a_display_name_is_one_line_of_plain_text() {
+    for (name, shown) in [
+        ("a\r\nb", "a b"),
+        ("a\tb \u{2028}c\u{2029}d\u{85}e", "a b c d e"),
+        ("a\0b\u{1b}[31mc\u{7f}\u{9f}", "ab[31mc"),
+        (" \n\u{3000}mina\u{a0}\t", "mina"),
+        ("\u{202e} mina \u{202c}", "mina"),
+        // Spaces inside, joiners and right-to-left letters belong to the name.
+        ("山田\u{3000}太郎", "山田\u{3000}太郎"),
+        ("👩\u{200d}💻", "👩\u{200d}💻"),
+        ("\u{200f}מינה", "מינה"),
+    ] {
+        assert_eq!(read_name(name).as_deref(), Some(shown), "{name:?}");
+    }
+    for c in "\u{61c}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}"
+        .chars()
+    {
+        assert_eq!(read_name(&format!("a{c}b")).as_deref(), Some("ab"), "{c:?}");
+    }
+}
+
+#[test]
+fn a_long_display_name_is_cut() {
+    let longest = "가".repeat(MAX_DISPLAY_NAME_CHARS);
+    assert_eq!(read_name(&longest).as_ref(), Some(&longest));
+    assert_eq!(read_name(&format!("{longest}나")).as_ref(), Some(&longest));
+    // Characters that are left out do not count, and the cut leaves no space at the end.
+    assert_eq!(read_name(&format!("\u{202e}\n{longest}")), Some(longest));
+    let before_space = "a".repeat(MAX_DISPLAY_NAME_CHARS - 1);
+    let name = format!("{before_space} b");
+    assert_eq!(read_name(&name), Some(before_space));
+}
+
+#[test]
+fn a_display_name_with_nothing_to_show_is_none() {
+    for name in [
+        "",
+        " ",
+        "\u{3000}",
+        "\r\n\t",
+        "\u{202e}\u{2069}",
+        "\0 \u{200f}\n",
+    ] {
+        assert_eq!(read_name(name), None, "{name:?}");
+    }
+}
+
+/// JSON can write half of a surrogate pair, which is no character.
+#[test]
+fn a_display_name_with_an_unpaired_surrogate_is_read() {
+    let account = r#"{"display_name":"a\ud83d b","login_provider":"github"}"#;
+    let name = read_account(account).unwrap().display_name.unwrap();
+    assert!(
+        name.starts_with("a\u{fffd}") && name.ends_with(" b"),
+        "{name}"
+    );
+    let account = r#"{"display_name":"\ud83d\ude00","login_provider":"github"}"#;
+    let name = read_account(account).unwrap().display_name;
+    assert_eq!(name.as_deref(), Some("😀"));
+}
+
+#[test]
+fn debug_does_not_show_the_display_name() {
+    let body = overview(plain(1), [5, 2, 1], [false, true, true]);
+    let server = TestServer::script(vec![json(200, body)]);
+    let overview = server.client().overview(&access()).unwrap();
+    assert_eq!(overview.account.display_name.as_deref(), Some("mina"));
+    for text in [format!("{overview:?}"), format!("{overview:#?}")] {
+        assert!(text.contains("Github"), "{text}");
+        assert!(!text.contains("mina"), "{text}");
     }
 }
 

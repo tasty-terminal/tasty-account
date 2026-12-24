@@ -282,11 +282,53 @@ impl fmt::Debug for HubKeyState {
     }
 }
 
+/// What the app shows to tell the user which account is logged in.
+///
+/// Only for display. Two accounts can have the same name and service, and both can change: compare
+/// the `account_id` of the overview to find out whether it is the same account.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+#[uniffi::export(Debug)]
+pub struct AccountProfile {
+    /// The name on the Hub, made safe to show in one line: it has no control characters, line breaks
+    /// or characters that change the text direction, and at most 64 characters (Unicode code
+    /// points). Null if nothing is left of it.
+    ///
+    /// Personal data: `toString()` leaves it out. Do not log it.
+    pub display_name: Option<String>,
+    /// The service of the latest login.
+    pub login_provider: LoginProvider,
+}
+
+impl fmt::Debug for AccountProfile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountProfile")
+            .field("login_provider", &self.login_provider)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The service with which the user logs in to the Hub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LoginProvider {
+    /// GitHub.
+    Github,
+    /// Google.
+    Google,
+    /// Naver.
+    Naver,
+    /// A service this version does not know. Show the name alone.
+    Other,
+}
+
+crate::same_variants!(core::LoginProvider => LoginProvider { Github, Google, Naver, Other });
+
 /// State of the account: the key state and what the Hub knows about each slot.
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct SettingsOverview {
     /// The account (a UUID).
     pub account_id: String,
+    /// Name and login service of the account, for display.
+    pub account: AccountProfile,
     /// Rises with every change of a slot or of the key state.
     pub account_revision: u64,
     /// The key state, null if the account never saved a slot or turned the password on.
@@ -307,9 +349,13 @@ impl From<core::SettingsOverview> for SettingsOverview {
             size: slot.size,
         };
         Self {
-            account_id: overview.account_id.to_string(),
-            account_revision: overview.account_revision,
             key_epoch: overview.key_epoch(),
+            account_id: overview.account_id.to_string(),
+            account: AccountProfile {
+                display_name: overview.account.display_name,
+                login_provider: overview.account.login_provider.into(),
+            },
+            account_revision: overview.account_revision,
             key_state: overview.key_state.map(|state| {
                 Arc::new(HubKeyState {
                     json: state.to_string(),

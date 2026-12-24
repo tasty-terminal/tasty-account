@@ -150,7 +150,8 @@ fn overview(key_state: Value, generations: [u64; 3], empty: [bool; 3]) -> Reply 
         })
     };
     ok(json!({
-        "account_id": ACCOUNT, "account_revision": 6, "key_state": key_state,
+        "account_id": ACCOUNT, "account": { "display_name": "mi\nna", "login_provider": "naver" },
+        "account_revision": 6, "key_state": key_state,
         "slots": [slot(0), slot(1), slot(2)],
     }))
 }
@@ -249,11 +250,26 @@ fn a_login_becomes_a_stored_session() {
     assert_eq!(session.account_id(), ACCOUNT);
     let overview = session.overview().unwrap();
     assert_eq!((overview.account_revision, overview.key_epoch), (6, 2));
+    assert_eq!(overview.account.display_name.as_deref(), Some("mi na"));
+    assert_eq!(overview.account.login_provider, LoginProvider::Naver);
     assert_eq!(overview.slots.len(), 3);
     assert_eq!(overview.slots[0].size, 3);
     let state = overview.key_state.as_ref().unwrap();
     assert_eq!(state.read().unwrap().mode(), AccountMode::Plain);
-    assert!(!format!("{overview:?}").contains("plain"));
+    let text = format!("{overview:?}");
+    assert!(!text.contains("plain") && !text.contains("mi na"), "{text}");
+}
+
+#[test]
+fn every_login_service_has_its_variant() {
+    for (service, provider) in [
+        (core::LoginProvider::Github, LoginProvider::Github),
+        (core::LoginProvider::Google, LoginProvider::Google),
+        (core::LoginProvider::Naver, LoginProvider::Naver),
+        (core::LoginProvider::Other, LoginProvider::Other),
+    ] {
+        assert_eq!(LoginProvider::from(service), provider);
+    }
 }
 
 #[test]

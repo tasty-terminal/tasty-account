@@ -17,7 +17,8 @@
 #     없으면 그 스크립트의 --dest)에서 찾고, 없거나 java가 없으면 건너뛰지 않고 실패한다. 생성 코드가
 #     java.lang.ref.Cleaner를 쓰므로 java는 9 이상이어야 한다
 #   - 생성 코드가 돈다. crates/tasty-account-ffi/link-test/kotlin/LongWaits.kt를 함께 컴파일해 입력 라이브러리와
-#     로컬 HTTP 서버로 실행한다. Hub가 준 대기 시간이 2^63초를 넘어도 오류와 다음 단계가 Kotlin에 닿아야 한다
+#     로컬 HTTP 서버로 실행한다. Hub가 준 대기 시간이 2^63초를 넘어도 오류와 다음 단계가 Kotlin에 닿아야 한다.
+#     계정의 표시 이름은 toString()에 나오지 않아야 한다
 # 먼저 feature hub를 끈 빌드로 같은 검사를 한다. 이때는 문서·봉투의 export와 AppChecks만 있어야 하고 Hub의
 # export와 TokenStore가 있으면 실패한다. Hub의 export는 HUB_TYPES의 타입 이름으로 가린다. 두 빌드의 export를 견주어
 # 켠 빌드에만 있는 export가 모두 이 목록에 드는지도 보므로, Hub 타입을 더하고 목록에 빠뜨리면 실패한다. 시험 프로그램은 Hub를 쓰므로 생성 Kotlin의 컴파일까지만 본다.
@@ -48,6 +49,7 @@ HUB_TYPES=(
     hubclient hublogin logingrant tokenset
     hubsession hubkeystate keystaterequest slotsave
     tokenstore tokenstoreerror hubsetupfailure tokenfailure sessionfailure
+    accountprofile
 )
 # export 이름을 한 줄씩 읽어 타입 $1(여럿이면 |로 나눈다)의 것만 찍는다. 하나도 없어도 0.
 exports_of_types() {

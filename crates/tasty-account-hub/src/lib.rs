@@ -44,8 +44,9 @@ mod token;
 mod wire;
 
 pub use api::{
-    KeyStateChange, KeyStateCommit, MAX_COUNTER, MAX_KEY_STATE_BYTES, MAX_PAYLOAD_BYTES,
-    SettingsOverview, SlotContent, SlotId, SlotReplacement, SlotSave, SlotSummary,
+    AccountProfile, KeyStateChange, KeyStateCommit, LoginProvider, MAX_COUNTER,
+    MAX_DISPLAY_NAME_CHARS, MAX_KEY_STATE_BYTES, MAX_PAYLOAD_BYTES, SettingsOverview, SlotContent,
+    SlotId, SlotReplacement, SlotSave, SlotSummary,
 };
 pub use client::HubClient;
 pub use error::{

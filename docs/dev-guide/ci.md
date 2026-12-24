@@ -36,7 +36,7 @@
 - 두 네임스페이스의 Kotlin 파일, 패키지 이름, 불러올 라이브러리 이름, 앱이 구현하는 콜백의 선언을 본다.
 - 라이브러리의 동적 심벌 표에 두 크레이트의 export가 정의되어 있는지 본다.
 - 생성된 Kotlin을 컴파일한다. 이름이 Kotlin의 내장 이름과 부딪치면 여기서 실패한다. 생성 코드가 `java.lang.ref.Cleaner`를 쓰므로 Java 9 이상이 필요하다.
-- 컴파일한 Kotlin을 JVM에서 실행한다. `link-test/kotlin/LongWaits.kt`가 로컬 HTTP 서버를 상대로 칸을 저장하고, Hub가 준 대기 시간이 2^63초를 넘어도 오류와 다음 단계가 Kotlin에 닿는지 본다.
+- 컴파일한 Kotlin을 JVM에서 실행한다. `link-test/kotlin/LongWaits.kt`가 로컬 HTTP 서버를 상대로 칸을 저장하고, Hub가 준 대기 시간이 2^63초를 넘어도 오류와 다음 단계가 Kotlin에 닿는지 본다. 계정의 표시 이름이 `toString()`에 나오지 않는지도 본다.
 - 같은 검사를 feature `hub`를 끈 빌드로도 한다. `scripts/check-ffi-bindgen.sh`의 `HUB_TYPES`에 적은 Hub 타입의 export나 `TokenStore` 선언이 남아 있으면 실패한다. 두 빌드의 export 목록도 견주어, 켠 빌드에만 있는 export가 모두 `HUB_TYPES`의 타입 것이고 끈 빌드에만 있는 export는 없는지 본다. 그래서 Hub 타입을 더하면 `HUB_TYPES`에도 더해야 한다. 시험 프로그램은 Hub를 쓰므로 생성된 Kotlin의 컴파일까지만 본다.
 - 컴파일러는 Kotlin 2.4.21, JNA는 5.19.1이다. `scripts/install-kotlinc.sh`가 받아 고정한 해시와 대조한다. 컴파일러는 GitHub 릴리스의 SHA-256을, JNA jar는 Maven Central의 SHA-1과 같은 jar를 받아 잰 SHA-256을 쓴다. 판은 [tasty-network](https://github.com/tasty-terminal/tasty-network)와 같고 함께 올린다.
 - 로컬에서는 `bash scripts/install-kotlinc.sh`를 한 번 돌린 뒤 부른다. 다른 자리에 설치했으면 `FFI_KOTLIN_HOME`으로 그 폴더를 준다.

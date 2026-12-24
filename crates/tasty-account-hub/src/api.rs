@@ -4,11 +4,13 @@ use std::fmt;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use serde::de::{Error, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::{InvalidInput, SetupError};
+use crate::token::is_refused;
 use crate::wire::{Object, member_text, parse_object};
 
 /// Largest slot payload, counted before Base64: a 4 MiB document and 4 KiB of envelope.
@@ -17,6 +19,8 @@ pub const MAX_PAYLOAD_BYTES: usize = 4_198_400;
 pub const MAX_KEY_STATE_BYTES: usize = 16_384;
 /// Largest generation, key epoch and account revision: 2^53 - 1.
 pub const MAX_COUNTER: u64 = (1 << 53) - 1;
+/// Longest [`AccountProfile::display_name`], in Unicode code points. A longer name is cut.
+pub const MAX_DISPLAY_NAME_CHARS: usize = 64;
 
 /// Number of a save slot: 1, 2 or 3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -47,11 +51,61 @@ impl fmt::Display for SlotId {
     }
 }
 
+/// What an app shows to tell the user which account is logged in.
+///
+/// Only for display. Two accounts can have the same name and service, and both can change: compare
+/// [`SettingsOverview::account_id`] to find out whether it is the same account.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AccountProfile {
+    /// The name on the Hub, made safe to show in one line: it has no control characters, line breaks
+    /// or characters that change the text direction, and at most [`MAX_DISPLAY_NAME_CHARS`]
+    /// characters. `None` if nothing is left of it.
+    ///
+    /// Personal data: `Debug` leaves it out. Do not log it.
+    pub display_name: Option<String>,
+    /// The service of the latest login.
+    pub login_provider: LoginProvider,
+}
+
+impl fmt::Debug for AccountProfile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountProfile")
+            .field("login_provider", &self.login_provider)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The service with which the user logs in to the Hub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoginProvider {
+    /// GitHub.
+    Github,
+    /// Google.
+    Google,
+    /// Naver.
+    Naver,
+    /// A service this version does not know. Show the name alone.
+    Other,
+}
+
+impl LoginProvider {
+    fn from_wire(text: &str) -> Self {
+        match text {
+            "github" => Self::Github,
+            "google" => Self::Google,
+            "naver" => Self::Naver,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// State of the account: the key state and what the Hub knows about each slot.
 #[derive(Clone, PartialEq)]
 pub struct SettingsOverview {
     /// The account.
     pub account_id: Uuid,
+    /// Name and login service of the account, for display.
+    pub account: AccountProfile,
     /// Rises with every change of a slot or of the key state.
     pub account_revision: u64,
     /// Account key state, unchanged as the Hub returned it. `None` if the account never
@@ -83,6 +137,7 @@ impl fmt::Debug for SettingsOverview {
         // The key state contains the wrapped data key.
         f.debug_struct("SettingsOverview")
             .field("account_id", &self.account_id)
+            .field("account", &self.account)
             .field("account_revision", &self.account_revision)
             .field("key_epoch", &self.key_epoch())
             .field("slots", &self.slots)
@@ -432,6 +487,48 @@ fn in_range(value: u64) -> Option<u64> {
     (value <= MAX_COUNTER).then_some(value)
 }
 
+/// Makes a name of the Hub safe to show in one line. A line break becomes a space, and the other
+/// characters that a [`DeviceName`](crate::DeviceName) must not have are left out.
+fn display_name(text: &str) -> Option<String> {
+    let mut line = String::new();
+    for c in text.chars() {
+        if !is_refused(c) {
+            line.push(c);
+        } else if c.is_whitespace() && !line.ends_with(char::is_whitespace) {
+            line.push(' ');
+        }
+    }
+    let cut: String = line.trim().chars().take(MAX_DISPLAY_NAME_CHARS).collect();
+    let name = cut.trim_end();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// A display name as the Hub sent it, read by [`display_name`].
+///
+/// It is read as bytes because `serde_json` refuses an unpaired surrogate (`\ud83d`) in a `String`,
+/// and one character of the name must not make the overview unreadable.
+struct WireName(Option<String>);
+
+impl<'de> Deserialize<'de> for WireName {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct NameVisitor;
+
+        impl Visitor<'_> for NameVisitor {
+            type Value = WireName;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string")
+            }
+
+            fn visit_bytes<E: Error>(self, bytes: &[u8]) -> Result<Self::Value, E> {
+                Ok(WireName(display_name(&String::from_utf8_lossy(bytes))))
+            }
+        }
+
+        deserializer.deserialize_bytes(NameVisitor)
+    }
+}
+
 pub(crate) fn parse_overview(body: &[u8]) -> Option<SettingsOverview> {
     #[derive(Deserialize)]
     struct Slot {
@@ -443,8 +540,14 @@ pub(crate) fn parse_overview(body: &[u8]) -> Option<SettingsOverview> {
         size: u64,
     }
     #[derive(Deserialize)]
+    struct Account {
+        display_name: WireName,
+        login_provider: String,
+    }
+    #[derive(Deserialize)]
     struct Wire {
         account_id: String,
+        account: Object<Account>,
         account_revision: u64,
         #[serde(deserialize_with = "nullable")]
         key_state: Option<Value>,
@@ -474,8 +577,13 @@ pub(crate) fn parse_overview(body: &[u8]) -> Option<SettingsOverview> {
             size: s.size,
         })
     });
+    let Object(account) = wire.account;
     Some(SettingsOverview {
         account_id: parse_uuid(&wire.account_id)?,
+        account: AccountProfile {
+            display_name: account.display_name.0,
+            login_provider: LoginProvider::from_wire(&account.login_provider),
+        },
         account_revision: in_range(wire.account_revision)?,
         key_state: wire.key_state,
         slots: [one?, two?, three?],

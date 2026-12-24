@@ -1,6 +1,7 @@
 // Runs the generated Kotlin against a local server: a wait of any length that the Hub asks for has to
 // arrive in Kotlin with the error it belongs to. Kotlin has signed integers and times, so 2^63 seconds
-// and more are the values that can get lost there. Run by scripts/check-ffi-bindgen.sh.
+// and more are the values that can get lost there. The name of an account must not show in the text of
+// a record, which Kotlin would write from all of its fields. Run by scripts/check-ffi-bindgen.sh.
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -54,7 +55,20 @@ private fun run(server: HttpServer, seconds: ULong) {
     same(seconds, failure.failure.retryAfterSeconds)
 }
 
+private fun accountNameIsHidden() {
+    val account = AccountProfile("mina", LoginProvider.GITHUB)
+    same("mina", account.displayName)
+    val text = SettingsOverview(ACCOUNT, account, 0uL, null, 0uL, listOf()).toString()
+    check("Github" in text && "mina" !in text) { "the account is written as $text" }
+}
+
 fun main() {
+    try {
+        accountNameIsHidden()
+    } catch (error: Throwable) {
+        System.err.println("the name of an account: $error")
+        exitProcess(1)
+    }
     val limit = 1uL shl 63
     for (seconds in listOf(30uL, limit - 1uL, limit, ULong.MAX_VALUE)) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

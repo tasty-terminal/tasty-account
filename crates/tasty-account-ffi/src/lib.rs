@@ -130,9 +130,9 @@ pub use sections::{
 };
 #[cfg(feature = "hub")]
 pub use session::{
-    ClearOutcome, HubKeyState, HubSession, KeyStateCommit, KeyStateOutcome, KeyStateRequest,
-    LogoutReport, SaveOutcome, SettingsOverview, SlotContent, SlotSave, SlotSummary, TokenStore,
-    TokenStoreError,
+    AccountProfile, ClearOutcome, HubKeyState, HubSession, KeyStateCommit, KeyStateOutcome,
+    KeyStateRequest, LoginProvider, LogoutReport, SaveOutcome, SettingsOverview, SlotContent,
+    SlotSave, SlotSummary, TokenStore, TokenStoreError,
 };
 
 /// The size limits of the formats, so that the app can check before it reads or asks.

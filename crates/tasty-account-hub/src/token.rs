@@ -93,9 +93,10 @@ impl DeviceName {
     }
 }
 
-/// Characters that could break or reorder the list of connected apps: controls (Cc), line and
-/// paragraph separators (Zl, Zp) and the characters that change the text direction.
-fn is_refused(c: char) -> bool {
+/// Characters that could break or reorder a line of text, such as an entry in the list of connected
+/// apps: controls (Cc), line and paragraph separators (Zl, Zp) and the characters that change the text
+/// direction.
+pub(crate) fn is_refused(c: char) -> bool {
     c.is_control()
         || matches!(
             c,
