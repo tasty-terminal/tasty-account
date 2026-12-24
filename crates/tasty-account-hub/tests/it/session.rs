@@ -6,7 +6,7 @@ use serde_json::{Value, json as value};
 use tasty_account_hub::{
     ApiError, AppClient, ClearOutcome, InvalidInput, KeyStateOutcome, NextStep, RefreshToken,
     SaveOutcome, Session, SessionError, SlotId, SlotSave, StoreError, TokenError, TokenSet,
-    TokenStore, Transient, TransientKind, Uuid,
+    TokenStore, Transient, TransientKind, UnconfirmedKind, Uuid,
 };
 
 use crate::server::{Reply, TestServer, json, problem, retry_after, tokens_json};
@@ -866,7 +866,11 @@ fn causes_after_a_loss(replies: Script, after: Option<u64>, requests: usize) -> 
             assert_eq!(error.next_step(), NextStep::ConfirmOutcome { after });
             assert_eq!(server.lines().len() - 1, requests, "{:?}", server.lines());
             match error {
-                SessionError::Unconfirmed { cause } => *cause,
+                SessionError::Unconfirmed { kind, cause } => {
+                    // Also if the repetition was refused with a conflict.
+                    assert_eq!(kind, UnconfirmedKind::NoResponse);
+                    *cause
+                }
                 other => panic!("{other:?}"),
             }
         })
@@ -939,12 +943,66 @@ fn a_lost_write_stays_unconfirmed_when_reading_again_fails() {
             problem(503, "x"),
         ]);
         match write(&session) {
-            Err(SessionError::Unconfirmed { cause }) => {
+            Err(SessionError::Unconfirmed { kind, cause }) => {
+                assert_eq!(kind, UnconfirmedKind::NoResponse);
                 assert!(matches!(*cause, SessionError::Refresh { .. }));
             }
             other => panic!("{other:?}"),
         }
     }
+}
+
+fn kind(error: &SessionError) -> UnconfirmedKind {
+    match error {
+        SessionError::Unconfirmed { kind, .. } => *kind,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_conflict_that_cannot_be_read_again_keeps_its_kind() {
+    let slot_conflict = || problem(412, "slot_generation_mismatch");
+    let [save, clear, replace] = WRITES;
+    for (write, refusal, expected) in [
+        (
+            save,
+            slot_conflict as fn() -> Reply,
+            UnconfirmedKind::SlotConflict,
+        ),
+        (save, conflict, UnconfirmedKind::AccountConflict),
+        (clear, slot_conflict, UnconfirmedKind::SlotConflict),
+        (clear, conflict, UnconfirmedKind::AccountConflict),
+        (replace, conflict, UnconfirmedKind::AccountConflict),
+    ] {
+        let (session, _, server) = started(vec![refusal(), retry_after(503, 9)]);
+        let error = write(&session).unwrap_err();
+        assert_eq!(kind(&error), expected);
+        let after = Some(Duration::from_secs(9));
+        assert_eq!(error.next_step(), NextStep::ConfirmOutcome { after });
+        assert_eq!(server.lines().len(), 3);
+
+        // The first sending may have been carried out.
+        let (session, _, server) = started(vec![Reply::Drop, refusal(), retry_after(503, 9)]);
+        let error = write(&session).unwrap_err();
+        assert_eq!(kind(&error), UnconfirmedKind::NoResponse);
+        assert_eq!(server.lines().len(), 4);
+    }
+}
+
+#[test]
+fn a_plain_change_keeps_its_kind_when_a_slot_cannot_be_read() {
+    let now = || json(200, overview(plain(2), [6, 3, 2], [false, true, true]));
+    let (session, _, server) = started(vec![conflict(), now(), retry_after(503, 9)]);
+    let error = session.replace_key_state(&change(plain(2))).unwrap_err();
+    assert_eq!(kind(&error), UnconfirmedKind::AccountConflict);
+    assert_eq!(server.lines()[1..], [KEY_STATE, OVERVIEW, READ]);
+}
+
+#[test]
+fn confirming_does_not_claim_to_know_the_answer_to_the_write() {
+    let (session, _, _server) = started(vec![retry_after(503, 9)]);
+    let error = session.confirm_key_state(&change(plain(2))).unwrap_err();
+    assert_eq!(kind(&error), UnconfirmedKind::NotRead);
 }
 
 #[test]
@@ -960,7 +1018,7 @@ fn every_write_with_an_unknown_outcome_is_unconfirmed() {
             let (session, _, server) = started(vec![reply()]);
             let error = write(&session).unwrap_err();
             assert!(matches!(error.next_step(), NextStep::ConfirmOutcome { .. }));
-            assert!(matches!(error, SessionError::Unconfirmed { .. }));
+            assert_eq!(kind(&error), UnconfirmedKind::NoResponse);
             assert_eq!(server.lines().len(), 2);
         }
         // The Hub did not carry out a request it had no time for.
@@ -990,7 +1048,7 @@ fn a_redirected_write_is_sent_once_even_if_the_body_breaks() {
             headers: vec![("Location", "http://127.0.0.1:1/".into())],
         }]);
         match write(&session).unwrap_err() {
-            SessionError::Unconfirmed { cause } => assert!(matches!(
+            SessionError::Unconfirmed { cause, .. } => assert!(matches!(
                 *cause,
                 SessionError::Api(ApiError::Transient(t))
                     if t.kind == TransientKind::Unreadable && t.status == Some(307)

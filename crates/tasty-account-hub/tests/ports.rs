@@ -12,7 +12,7 @@ use std::time::Duration;
 use tasty_account_hub::{
     ApiError, AppClient, DesktopLogin, HubClient, HubUrl, LoginError, NextStep, RefreshToken,
     Session, SessionError, SlotId, StoreError, TokenError, TokenSet, TokenStore, TransientKind,
-    Uuid,
+    UnconfirmedKind, Uuid,
 };
 
 const ACCOUNT: &str = "00112233-4455-6677-8899-aabbccddeeff";
@@ -167,10 +167,13 @@ fn a_lost_write_stays_unconfirmed_when_the_hub_goes_away() {
     });
     let (url, hub) = hub_that_goes_away(vec![tokens.to_string()]);
     match session(&url).clear_slot(SlotId::new(1).unwrap(), 5) {
-        Err(SessionError::Unconfirmed { cause }) => assert!(matches!(
-            *cause,
-            SessionError::Api(ApiError::Transient(t)) if t.kind == TransientKind::NotConnected
-        )),
+        Err(SessionError::Unconfirmed { kind, cause }) => {
+            assert_eq!(kind, UnconfirmedKind::NoResponse);
+            assert!(matches!(
+                *cause,
+                SessionError::Api(ApiError::Transient(t)) if t.kind == TransientKind::NotConnected
+            ));
+        }
         other => panic!("{other:?}"),
     }
     hub.join().unwrap();

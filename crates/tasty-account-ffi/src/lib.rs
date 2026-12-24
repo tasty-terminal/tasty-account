@@ -119,7 +119,7 @@ pub use hub::{HubClient, HubLogin, LoginCallback, LoginGrant, TokenSet};
 #[cfg(feature = "hub")]
 pub use hub_error::{
     ApiFailure, HubInputProblem, HubSetupFailure, HubUrlProblem, NextStep, OAuthCode, ProblemCode,
-    SessionFailure, TokenFailure, TransientFailure, TransientKind,
+    SessionFailure, TokenFailure, TransientFailure, TransientKind, UnconfirmedKind,
 };
 pub use keys::{DataKey, KeyState, RecoveryKey, SharePassword};
 pub use sections::{

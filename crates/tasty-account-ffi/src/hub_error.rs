@@ -620,6 +620,47 @@ impl From<core::NextStep> for NextStep {
     }
 }
 
+/// How the Hub answered a write that ended as [`SessionFailure::Unconfirmed`].
+///
+/// This is for what the app tells the user. Whatever the kind is, the write may be in effect: a
+/// conflict can also come from an earlier call with the same request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum UnconfirmedKind {
+    /// A sending of this call got no usable response: none arrived, it was unreadable, or the Hub
+    /// failed (5xx).
+    ///
+    /// This is also the kind if the first response was lost and the repetition was refused, with a
+    /// conflict or for another reason. The refusal says nothing about the first sending, which may
+    /// have been carried out.
+    NoResponse,
+    /// The Hub refused the only sending because the slot generation did not fit (412), and the
+    /// account could not be read again.
+    SlotConflict,
+    /// The Hub refused the only sending with a conflict of the account (409), and the account could
+    /// not be read again. For a slot that is another key epoch. For a change of the key state it is
+    /// another key epoch, account revision or slot generation, or a request id that was used before
+    /// (`request_id_reused`), so it does not prove that the account changed.
+    AccountConflict,
+    /// `HubSession.confirm_key_state` could not read the account. It sends no write, so it does not
+    /// know how the write was answered. The kind of the error of the write itself still holds.
+    NotRead,
+    /// Another kind.
+    Other,
+}
+
+impl From<core::UnconfirmedKind> for UnconfirmedKind {
+    fn from(kind: core::UnconfirmedKind) -> Self {
+        use core::UnconfirmedKind as K;
+        match kind {
+            K::NoResponse => Self::NoResponse,
+            K::SlotConflict => Self::SlotConflict,
+            K::AccountConflict => Self::AccountConflict,
+            K::NotRead => Self::NotRead,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// Failure of a session request. [`SessionFailure::next_step`] tells what the app does next; every
 /// variant carries it as `next`.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
@@ -666,6 +707,8 @@ pub enum SessionFailure {
     /// Keep what belongs to the write, such as new keys, until the outcome is known. Deal with
     /// `failure`, then call again with the same request object, or read again and compare.
     Unconfirmed {
+        /// How the Hub answered the write.
+        kind: UnconfirmedKind,
         /// Why the outcome could not be found out. Never `Unconfirmed` itself. Its own `next` tells
         /// what has to happen first, for example a new login.
         failure: Box<SessionFailure>,
@@ -718,7 +761,8 @@ impl SessionFailure {
                 failure: error.into(),
                 next,
             },
-            E::Unconfirmed { cause } => Self::Unconfirmed {
+            E::Unconfirmed { kind, cause } => Self::Unconfirmed {
+                kind: kind.into(),
                 failure: Box::new(Self::from_core(*cause, clear_failure)),
                 next,
             },

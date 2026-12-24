@@ -45,6 +45,7 @@ private fun run(server: HttpServer, seconds: ULong) {
     val error = runCatching { session.saveSlot(save) }.exceptionOrNull()
     same(seconds, store.expiresIn)
     check(error is SessionFailure.Unconfirmed) { "expected Unconfirmed, got $error" }
+    same(UnconfirmedKind.NO_RESPONSE, error.kind)
     val next = NextStep.ConfirmOutcome(seconds)
     same(next, error.nextStep())
     val cause = error.failure

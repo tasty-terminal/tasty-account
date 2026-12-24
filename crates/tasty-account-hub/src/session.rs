@@ -88,9 +88,38 @@ pub enum SessionError {
     /// the write, such as new keys, until the outcome is known. Deal with `cause`, then call again
     /// with the same request, or read again and compare.
     Unconfirmed {
+        /// How the Hub answered the write.
+        kind: UnconfirmedKind,
         /// Why the outcome could not be found out. Never `Unconfirmed` itself.
         cause: Box<SessionError>,
     },
+}
+
+/// How the Hub answered a write that ended as [`SessionError::Unconfirmed`].
+///
+/// This is for what the app tells the user. Whatever the kind is, the write may be in effect: a
+/// conflict can also come from an earlier call with the same request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UnconfirmedKind {
+    /// A sending of this call got no usable response: none arrived, it was unreadable, or the Hub
+    /// failed (5xx).
+    ///
+    /// This is also the kind if the first response was lost and the repetition was refused, with a
+    /// conflict or for another reason. The refusal says nothing about the first sending, which may
+    /// have been carried out.
+    NoResponse,
+    /// The Hub refused the only sending because the slot generation did not fit (412), and the
+    /// account could not be read again.
+    SlotConflict,
+    /// The Hub refused the only sending with a conflict of the account (409), and the account could
+    /// not be read again. For a slot that is another key epoch. For a change of the key state it is
+    /// another key epoch, account revision or slot generation, or a request id that was used before
+    /// (`request_id_reused`), so it does not prove that the account changed.
+    AccountConflict,
+    /// [`Session::confirm_key_state`] could not read the account. It sends no write, so it does not
+    /// know how the write was answered. The kind of the error of the write itself still holds.
+    NotRead,
 }
 
 impl SessionError {
@@ -133,7 +162,7 @@ impl SessionError {
                 ..
             }
             | Self::Api(ApiError::Transient(t)) => t.retry_after,
-            Self::Unconfirmed { cause } => cause.retry_after(),
+            Self::Unconfirmed { cause, .. } => cause.retry_after(),
             _ => None,
         }
     }
@@ -146,7 +175,7 @@ impl fmt::Display for SessionError {
             Self::Store(e) => e.fmt(f),
             Self::Refresh { error, .. } => write!(f, "the token refresh failed: {error}"),
             Self::Api(e) => e.fmt(f),
-            Self::Unconfirmed { cause } => {
+            Self::Unconfirmed { cause, .. } => {
                 write!(
                     f,
                     "the change may be in effect, but could not be confirmed: {cause}"
@@ -398,16 +427,22 @@ impl Session {
     /// session never saves over a change of another device.
     ///
     /// After [`SessionError::Unconfirmed`] the save may have happened. Call again with the same
-    /// `save` to find out. After any other error this call saved nothing.
+    /// `save` to find out. After any other error this call saved nothing. The
+    /// [kind](UnconfirmedKind) tells whether the Hub refused the save and only reading again
+    /// failed. If a lost response came before the refusal, it is [`UnconfirmedKind::NoResponse`].
     ///
     /// A save made for another account is refused with [`InvalidInput::OtherAccount`] before
     /// anything is sent.
     pub fn save_slot(&self, save: &SlotSave) -> Result<SaveOutcome, SessionError> {
         self.check_account(save.account_id)?;
-        match self.write(|token| self.client.save_slot(token, save), is_slot_conflict) {
+        let (lost, result) =
+            self.write(|token| self.client.save_slot(token, save), is_slot_conflict);
+        match result {
             Ok(generation) => Ok(SaveOutcome::Saved { generation }),
             Err(SessionError::Api(e)) if e.status() == Some(412) => {
-                let current = self.read_slot(save.slot).map_err(unconfirmed)?;
+                let current = self
+                    .read_slot(save.slot)
+                    .map_err(unconfirmed(conflict_kind(lost, &e)))?;
                 Ok(if current.payload.as_ref() == Some(&save.payload) {
                     SaveOutcome::Saved {
                         generation: current.generation,
@@ -417,7 +452,9 @@ impl Session {
                 })
             }
             Err(SessionError::Api(e)) if is_conflict(&e) => Ok(SaveOutcome::KeyStateChanged {
-                current: self.overview().map_err(unconfirmed)?,
+                current: self
+                    .overview()
+                    .map_err(unconfirmed(conflict_kind(lost, &e)))?,
             }),
             Err(e) => Err(e),
         }
@@ -429,19 +466,24 @@ impl Session {
     /// `expected_generation + 1` means that the request had succeeded.
     ///
     /// After [`SessionError::Unconfirmed`] the slot may have been cleared. Call again with the same
-    /// values to find out. After any other error this call cleared nothing.
+    /// values to find out. After any other error this call cleared nothing. The
+    /// [kind](UnconfirmedKind) tells whether the Hub refused the request and only reading again
+    /// failed. If a lost response came before the refusal, it is [`UnconfirmedKind::NoResponse`].
     pub fn clear_slot(
         &self,
         slot: SlotId,
         expected_generation: u64,
     ) -> Result<ClearOutcome, SessionError> {
-        match self.write(
+        let (lost, result) = self.write(
             |token| self.client.clear_slot(token, slot, expected_generation),
             is_slot_conflict,
-        ) {
+        );
+        match result {
             Ok(generation) => Ok(ClearOutcome::Cleared { generation }),
             Err(SessionError::Api(e)) if is_slot_conflict(&e) => {
-                let current = self.overview().map_err(unconfirmed)?;
+                let current = self
+                    .overview()
+                    .map_err(unconfirmed(conflict_kind(lost, &e)))?;
                 let now = current.slot(slot);
                 Ok(
                     if e.status() == Some(412)
@@ -466,7 +508,9 @@ impl Session {
     /// [`confirm_key_state`](Self::confirm_key_state).
     ///
     /// After [`SessionError::Unconfirmed`] the change may have happened. Call again with the same
-    /// `change`, or confirm. After any other error this call changed nothing.
+    /// `change`, or confirm. After any other error this call changed nothing. The
+    /// [kind](UnconfirmedKind) tells whether the Hub refused the change and only reading again
+    /// failed. If a lost response came before the refusal, it is [`UnconfirmedKind::NoResponse`].
     ///
     /// A change made for another account is refused with [`InvalidInput::OtherAccount`] before
     /// anything is sent.
@@ -475,12 +519,15 @@ impl Session {
         change: &KeyStateChange,
     ) -> Result<KeyStateOutcome, SessionError> {
         self.check_account(change.account_id)?;
-        match self.write(
+        let (lost, result) = self.write(
             |token| self.client.replace_key_state(token, change),
             |e| e.status() == Some(409),
-        ) {
+        );
+        match result {
             Ok(commit) => Ok(KeyStateOutcome::Committed(commit)),
-            Err(SessionError::Api(e)) if e.status() == Some(409) => self.confirm_key_state(change),
+            Err(SessionError::Api(e)) if e.status() == Some(409) => {
+                self.compare_key_state(change, conflict_kind(lost, &e))
+            }
             Err(e) => Err(e),
         }
     }
@@ -491,6 +538,8 @@ impl Session {
     /// random values, so that is enough. In any other mode the bytes of all three slots have to be
     /// equal too. Equal generations alone prove nothing.
     ///
+    /// If the account cannot be read, the kind of the error is [`UnconfirmedKind::NotRead`].
+    ///
     /// A change made for another account is refused with [`InvalidInput::OtherAccount`]: this
     /// account says nothing about its outcome.
     pub fn confirm_key_state(
@@ -498,12 +547,21 @@ impl Session {
         change: &KeyStateChange,
     ) -> Result<KeyStateOutcome, SessionError> {
         self.check_account(change.account_id)?;
-        let current = self.overview().map_err(unconfirmed)?;
+        self.compare_key_state(change, UnconfirmedKind::NotRead)
+    }
+
+    /// `kind` is the kind of the error if the account cannot be read.
+    fn compare_key_state(
+        &self,
+        change: &KeyStateChange,
+        kind: UnconfirmedKind,
+    ) -> Result<KeyStateOutcome, SessionError> {
+        let current = self.overview().map_err(unconfirmed(kind))?;
         let mut same = current.key_state.as_ref() == Some(&change.key_state);
         let encrypted = change.key_state.get("mode").and_then(|m| m.as_str()) == Some("encrypted");
         if same && !encrypted {
             for (id, sent) in SlotId::ALL.into_iter().zip(&change.slots) {
-                if self.read_slot(id).map_err(unconfirmed)?.payload != sent.payload {
+                if self.read_slot(id).map_err(unconfirmed(kind))?.payload != sent.payload {
                     same = false;
                     break;
                 }
@@ -535,23 +593,28 @@ impl Session {
     /// An error after which the write may be in effect becomes [`SessionError::Unconfirmed`]; after
     /// a lost response that is every error. The errors that `can_reconcile` picks are returned as
     /// they are: the caller reads again and finds out.
+    ///
+    /// Also returns whether the response of the first sending was lost. No answer to the second one
+    /// tells what became of the first.
     fn write<T>(
         &self,
         request: impl Fn(&AccessToken) -> Result<T, ApiError>,
         can_reconcile: impl Fn(&ApiError) -> bool,
-    ) -> Result<T, SessionError> {
+    ) -> (bool, Result<T, SessionError>) {
+        let no_response = unconfirmed(UnconfirmedKind::NoResponse);
         match self.with_token(&request) {
             Err(SessionError::Api(ApiError::Transient(t)))
                 if t.kind == TransientKind::ResponseLost => {}
             Err(SessionError::Api(ApiError::Transient(t))) if t.outcome_unknown() => {
-                return Err(unconfirmed(ApiError::from(t).into()));
+                return (false, Err(no_response(ApiError::from(t).into())));
             }
-            result => return result,
+            result => return (false, result),
         }
-        self.with_token(&request).map_err(|e| match e {
+        let result = self.with_token(&request).map_err(|e| match e {
             SessionError::Api(e) if can_reconcile(&e) => SessionError::Api(e),
-            e => unconfirmed(e),
-        })
+            e => no_response(e),
+        });
+        (true, result)
     }
 
     /// Sends a request; on 401 refreshes once and sends it once more.
@@ -701,9 +764,22 @@ impl Session {
 }
 
 /// Keeps a failure together with the fact that the write may have been carried out.
-fn unconfirmed(cause: SessionError) -> SessionError {
-    SessionError::Unconfirmed {
+fn unconfirmed(kind: UnconfirmedKind) -> impl Fn(SessionError) -> SessionError {
+    move |cause| SessionError::Unconfirmed {
+        kind,
         cause: Box::new(cause),
+    }
+}
+
+/// The kind of a write that was refused with the conflict `e`. `lost` tells whether an earlier
+/// sending of the same call got no response.
+fn conflict_kind(lost: bool, e: &ApiError) -> UnconfirmedKind {
+    if lost {
+        UnconfirmedKind::NoResponse
+    } else if e.status() == Some(412) {
+        UnconfirmedKind::SlotConflict
+    } else {
+        UnconfirmedKind::AccountConflict
     }
 }
 

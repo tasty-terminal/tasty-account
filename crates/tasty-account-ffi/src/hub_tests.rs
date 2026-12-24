@@ -477,9 +477,10 @@ fn an_unconfirmed_write_keeps_its_cause() {
             after_seconds: None
         }
     );
-    let SessionFailure::Unconfirmed { failure, .. } = error else {
+    let SessionFailure::Unconfirmed { failure, kind, .. } = error else {
         panic!("{error:?}");
     };
+    assert_eq!(kind, UnconfirmedKind::NoResponse);
     let SessionFailure::Api {
         failure: ApiFailure::Transient { failure },
         ..
@@ -505,7 +506,7 @@ fn an_unconfirmed_write_keeps_its_cause() {
         ],
     );
     let error = ended.save_slot(save).unwrap_err();
-    let SessionFailure::Unconfirmed { failure, next } = &error else {
+    let SessionFailure::Unconfirmed { failure, next, .. } = &error else {
         panic!("{error:?}");
     };
     assert_eq!(
@@ -522,6 +523,32 @@ fn an_unconfirmed_write_keeps_its_cause() {
             next: NextStep::LogIn,
         }
     );
+}
+
+#[test]
+fn an_unconfirmed_write_tells_how_the_hub_answered() {
+    use core::UnconfirmedKind as K;
+    for (kind, expected) in [
+        (K::NoResponse, UnconfirmedKind::NoResponse),
+        (K::SlotConflict, UnconfirmedKind::SlotConflict),
+        (K::AccountConflict, UnconfirmedKind::AccountConflict),
+        (K::NotRead, UnconfirmedKind::NotRead),
+    ] {
+        assert_eq!(UnconfirmedKind::from(kind), expected);
+    }
+    let save = SlotSave::new(ACCOUNT.into(), 1, 5, 1, b"one".to_vec()).unwrap();
+    let (session, _hub) = session(vec![
+        problem(412, "slot_generation_mismatch"),
+        retry_after(503, 4),
+    ]);
+    let error = session.save_slot(save).unwrap_err();
+    assert!(matches!(
+        error,
+        SessionFailure::Unconfirmed {
+            kind: UnconfirmedKind::SlotConflict,
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -702,6 +729,7 @@ fn error_texts_and_steps_are_those_of_the_hub_crate() {
         }
     }
     let unconfirmed = |cause: &S| S::Unconfirmed {
+        kind: core::UnconfirmedKind::NoResponse,
         cause: Box::new(cause.clone()),
     };
     let wrapped: Vec<_> = errors.iter().map(unconfirmed).collect();

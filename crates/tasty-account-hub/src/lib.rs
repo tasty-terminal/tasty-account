@@ -60,6 +60,7 @@ pub use secret::{AccessToken, RefreshToken};
 pub use serde_json::Value;
 pub use session::{
     ClearOutcome, KeyStateOutcome, SaveOutcome, Session, SessionError, StoreError, TokenStore,
+    UnconfirmedKind,
 };
 pub use token::{DeviceName, TokenSet};
 /// UUID type of account and request ids.
