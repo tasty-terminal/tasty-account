@@ -470,6 +470,21 @@ fn problems_are_typed_with_the_next_step() {
 }
 
 #[test]
+fn an_unsupported_media_type_needs_no_code() {
+    let bodies = ["", "Unsupported Media Type", r#"{"status":415}"#];
+    let server = TestServer::script(bodies.map(|body| json(415, body)).into());
+    let save = SlotSave::new(account(), slot(1), 5, 1, vec![1]).unwrap();
+    for _ in bodies {
+        let error = server.client().save_slot(&access(), &save).unwrap_err();
+        assert_eq!(error.next_step(), NextStep::DoNotRetry);
+        let ApiError::Refused(p) = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!((p.status, p.code), (415, None));
+    }
+}
+
+#[test]
 fn the_type_of_a_problem_does_not_matter() {
     let mut body = serde_json::json!({ "status": 409, "code": "request_id_reused" });
     let mut errors = Vec::new();
