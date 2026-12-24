@@ -339,13 +339,13 @@ Hub 웹이 세션으로 부른다. 앱 토큰으로는 부를 수 없다.
 ```json
 {
   "type": "about:blank",
-  "title": "The slot has changed",
+  "title": "Precondition Failed",
   "status": 412,
   "code": "slot_generation_mismatch"
 }
 ```
 
-`type`은 늘 `about:blank`이고 오류 종류를 나타내지 않는다(RFC 9457 4.2.1). 앱은 `type`을 읽지 않는다.
+`type`은 늘 `about:blank`이고 오류 종류를 나타내지 않는다. 그래서 `title`은 HTTP 상태의 문구다(RFC 9457 4.2.1). 앱은 `type`을 읽지 않는다.
 
 | 상태 | `code` | 뜻 | 나오는 곳 |
 |---|---|---|---|
