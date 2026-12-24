@@ -19,40 +19,86 @@ use crate::wire::concat_secret;
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
 /// A connection has this long to send its request.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// A page has this long to go out, however slowly the browser reads.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_REQUEST_BYTES: usize = 16 * 1024;
 const MAX_CONNECTIONS: usize = 32;
 
-/// Text of one page the browser shows after the callback. Plain text, not HTML.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LoginPage {
-    /// Title and heading.
-    pub title: String,
-    /// Sentence below the heading.
-    pub message: String,
+/// A page of this crate, for when the app sends none.
+#[derive(Clone, Copy)]
+struct Page {
+    title: &'static str,
+    message: &'static str,
 }
 
-/// Texts of the pages the browser shows after the callback. English by default.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LoginPages {
-    /// The Hub sent a code. The app still has to exchange it.
-    pub approved: LoginPage,
-    /// The Hub sent an error, for example because the user declined.
-    pub refused: LoginPage,
+const APPROVED: Page = Page {
+    title: "Return to Tasty",
+    message: "Tasty shows whether the login worked. You can close this window.",
+};
+const REFUSED: Page = Page {
+    title: "Login not completed",
+    message: "Tasty was not connected. You can close this window.",
+};
+const INVALID: Page = Page {
+    title: "Not a login response",
+    message: "Tasty did not expect this request.",
+};
+
+impl Page {
+    fn html(self) -> String {
+        let Self { title, message } = self;
+        format!(
+            "<!doctype html><html><head><meta charset=\"utf-8\">\
+             <meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title></head>\
+             <body><h1>{title}</h1><p>{message}</p></body></html>"
+        )
+    }
 }
 
-impl Default for LoginPages {
-    fn default() -> Self {
+/// The browser that brought the answer of the Hub and still waits for a page.
+///
+/// Send the page when the result is known: after an approval that is when the code is exchanged and
+/// the tokens are stored. If the handle is dropped instead, the browser gets a short English page.
+/// After an approval that page does not say whether the login worked.
+///
+/// Sending and dropping block the thread for at most 2 seconds. Neither reports whether the page
+/// arrived: the browser may have gone away, and that changes nothing about the login.
+pub struct PendingPage {
+    /// `None` after a page was sent.
+    stream: Option<TcpStream>,
+    fallback: Page,
+}
+
+impl PendingPage {
+    fn new(connection: Connection, fallback: Page) -> Self {
         Self {
-            approved: LoginPage {
-                title: "Return to Tasty".into(),
-                message: "Tasty is finishing the login. You can close this window.".into(),
-            },
-            refused: LoginPage {
-                title: "Login not completed".into(),
-                message: "Tasty was not connected. You can close this window.".into(),
-            },
+            stream: Some(connection.stream),
+            fallback,
         }
+    }
+
+    /// Sends a complete HTML document and closes the connection.
+    ///
+    /// The document is sent as it is, so the app has to escape the texts it puts in. The browser
+    /// applies inline styles, but runs no scripts and loads nothing from elsewhere.
+    pub fn send(mut self, html: &str) {
+        if let Some(stream) = self.stream.take() {
+            respond(stream, "200 OK", html);
+        }
+    }
+}
+
+impl Drop for PendingPage {
+    fn drop(&mut self) {
+        if let Some(stream) = self.stream.take() {
+            respond(stream, "200 OK", &self.fallback.html());
+        }
+    }
+}
+
+impl fmt::Debug for PendingPage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PendingPage").finish_non_exhaustive()
     }
 }
 
@@ -60,8 +106,13 @@ impl Default for LoginPages {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum LoginError {
-    /// The Hub answered with an error.
-    Refused(AuthorizationRefusal),
+    /// The Hub answered with an error, for example because the user declined.
+    Refused {
+        /// The error.
+        refusal: AuthorizationRefusal,
+        /// The browser that waits for a page.
+        page: PendingPage,
+    },
     /// The app cancelled through a [`CancelHandle`].
     Cancelled,
     /// 10 minutes passed without an answer.
@@ -73,7 +124,9 @@ pub enum LoginError {
 impl fmt::Display for LoginError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Refused(refusal) => write!(f, "the Hub refused the login: {}", refusal.error),
+            Self::Refused { refusal, .. } => {
+                write!(f, "the Hub refused the login: {}", refusal.error)
+            }
             Self::Cancelled => f.write_str("the login was cancelled"),
             Self::TimedOut => f.write_str("the login took too long"),
             Self::Io(error) => write!(f, "the loopback port failed: {error}"),
@@ -106,6 +159,8 @@ impl CancelHandle {
 /// 1. [`start`](Self::start) opens the port.
 /// 2. The app opens [`authorize_url`](Self::authorize_url) in the system browser.
 /// 3. [`wait`](Self::wait) blocks until the callback arrives, then closes the port.
+/// 4. The app exchanges the code, stores the tokens and tells the browser the result through
+///    [`PendingPage::send`].
 ///
 /// Cancel the previous login before starting a new one.
 #[derive(Debug)]
@@ -113,7 +168,6 @@ pub struct DesktopLogin {
     listener: TcpListener,
     attempt: LoginAttempt,
     cancelled: Arc<AtomicBool>,
-    pages: LoginPages,
 }
 
 impl DesktopLogin {
@@ -126,14 +180,7 @@ impl DesktopLogin {
             listener,
             attempt: LoginAttempt::desktop(hub, port)?,
             cancelled: Arc::new(AtomicBool::new(false)),
-            pages: LoginPages::default(),
         })
-    }
-
-    /// Replaces the texts of the browser pages.
-    pub fn with_pages(mut self, pages: LoginPages) -> Self {
-        self.pages = pages;
-        self
     }
 
     /// The address to open in the system browser.
@@ -149,8 +196,12 @@ impl DesktopLogin {
     /// Blocks until the callback of this login arrives, the login is cancelled or 10 minutes have
     /// passed since [`start`](Self::start).
     ///
+    /// The browser that brought the callback gets no answer yet: it waits for the [`PendingPage`]
+    /// that comes with the code, or with [`LoginError::Refused`]. A cancellation has no effect any
+    /// more then.
+    ///
     /// Requests that do not answer this login get an error page and do not end the wait.
-    pub fn wait(mut self) -> Result<LoginGrant, LoginError> {
+    pub fn wait(mut self) -> Result<(LoginGrant, PendingPage), LoginError> {
         // Browsers open spare connections and may leave them silent, so all connections are read
         // side by side.
         let mut connections: Vec<Connection> = Vec::new();
@@ -167,18 +218,19 @@ impl DesktopLogin {
                 match connection.poll() {
                     Poll::Waiting => waiting.push(connection),
                     Poll::Closed => {}
-                    Poll::Invalid(status) => connection.respond(status, &LoginPage::invalid()),
+                    Poll::Invalid(status) => {
+                        respond(connection.stream, status, &INVALID.html());
+                    }
                     Poll::Callback(uri) => match self.attempt.check_callback(&uri) {
                         CallbackOutcome::Approved(grant) => {
-                            connection.respond("200 OK", &self.pages.approved);
-                            return Ok(grant);
+                            return Ok((grant, PendingPage::new(connection, APPROVED)));
                         }
                         CallbackOutcome::Refused(refusal) => {
-                            connection.respond("200 OK", &self.pages.refused);
-                            return Err(LoginError::Refused(refusal));
+                            let page = PendingPage::new(connection, REFUSED);
+                            return Err(LoginError::Refused { refusal, page });
                         }
                         CallbackOutcome::Ignored | CallbackOutcome::Ended => {
-                            connection.respond("400 Bad Request", &LoginPage::invalid());
+                            respond(connection.stream, "400 Bad Request", &INVALID.html());
                         }
                     },
                 }
@@ -218,31 +270,6 @@ impl DesktopLogin {
         }
         Ok(())
     }
-}
-
-impl LoginPage {
-    fn invalid() -> Self {
-        Self {
-            title: "Not a login response".into(),
-            message: "Tasty did not expect this request.".into(),
-        }
-    }
-
-    fn html(&self) -> String {
-        let (title, message) = (escape(&self.title), escape(&self.message));
-        format!(
-            "<!doctype html><html><head><meta charset=\"utf-8\">\
-             <meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title></head>\
-             <body><h1>{title}</h1><p>{message}</p></body></html>"
-        )
-    }
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 struct Connection {
@@ -288,24 +315,61 @@ impl Connection {
             }
         }
     }
+}
 
-    /// Sends a page and closes. A browser that has gone away is not an error of the login.
-    fn respond(mut self, status: &str, page: &LoginPage) {
-        let body = page.html();
-        let response = format!(
-            "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
-             Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\
-             Content-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\n\
-             X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        self.stream
-            .set_nonblocking(false)
-            .and_then(|()| self.stream.set_write_timeout(Some(WRITE_TIMEOUT)))
-            .and_then(|()| self.stream.write_all(response.as_bytes()))
-            .and_then(|()| self.stream.shutdown(Shutdown::Write))
-            .ok();
+/// Sends a page on a non-blocking socket and closes. A browser that has gone away is not an error of the login.
+fn respond(mut stream: TcpStream, status: &str, html: &str) {
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
+         Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\
+         Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; \
+         frame-ancestors 'none'; form-action 'none'; base-uri 'none'\r\n\
+         X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+        html.len()
+    );
+    let deadline = Instant::now() + WRITE_TIMEOUT;
+    write_until(&mut stream, head.as_bytes(), deadline)
+        .and_then(|()| write_until(&mut stream, html.as_bytes(), deadline))
+        .and_then(|()| stream.shutdown(Shutdown::Write))
+        .and_then(|()| discard_input(&mut stream, deadline))
+        .ok();
+}
+
+/// Writes everything to a non-blocking socket or fails at `deadline`. A write timeout of the socket
+/// would not do: on macOS it starts again within one write whenever the browser reads a little.
+fn write_until(stream: &mut TcpStream, mut bytes: &[u8], deadline: Instant) -> std::io::Result<()> {
+    while !bytes.is_empty() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        match stream.write(bytes) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(n) => bytes = bytes.get(n..).unwrap_or_default(),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                std::thread::sleep(left.min(POLL_INTERVAL));
+            }
+            Err(e) => return Err(e),
+        }
     }
+    Ok(())
+}
+
+/// Reads away what has arrived, without waiting for more. Closing a socket with unread input resets
+/// the connection, and the browser could lose the end of the page.
+fn discard_input(stream: &mut TcpStream, deadline: Instant) -> std::io::Result<()> {
+    let mut chunk = Zeroizing::new([0u8; 2048]);
+    while Instant::now() < deadline {
+        match stream.read(chunk.as_mut_slice()) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 fn find_head_end(bytes: &[u8]) -> Option<usize> {
@@ -350,15 +414,6 @@ fn parse_request(head: &[u8]) -> Poll {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn page_text_is_escaped() {
-        let page = LoginPage {
-            title: "<b>&\"".into(),
-            message: "ok".into(),
-        };
-        assert!(page.html().contains("<h1>&lt;b&gt;&amp;&quot;</h1>"));
-    }
 
     #[test]
     fn wait_ends_when_the_attempt_has_ended() {

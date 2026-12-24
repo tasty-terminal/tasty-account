@@ -29,7 +29,7 @@ Tasty Android ──> tasty-account-ffi ──┬─> tasty-account-doc
 - `ffi`만 셋에 의존한다. `hub` 의존은 feature `hub`로 끌 수 있다([Android 바인딩](#android-바인딩)). 셋을 이어 쓰는 순서(받기 → 풀기 → 합치기 → 잠그기 → 올리기)는 앱이 정한다.
 - tasty 레포와 tasty-android 레포의 크레이트에 의존하지 않는다. 두 앱이 이 레포에 의존하므로 반대로 가면 순환이 된다. `bash scripts/check.sh no-app-deps`가 검사한다.
 - 앱 내부 설정과 섹션 사이의 변환은 각 앱에 둔다. 이 레포는 앱의 저장 형식을 모른다.
-- 기기의 보안 저장소(OS 키체인, Android Keystore), 화면, 브라우저 열기도 앱이 맡는다. 데스크톱 로그인의 루프백 수신은 `hub`가 맡는다.
+- 기기의 보안 저장소(OS 키체인, Android Keystore), 화면, 브라우저 열기도 앱이 맡는다. 데스크톱 로그인의 루프백 수신은 `hub`가 맡고, 로그인이 끝난 뒤 브라우저에 보일 페이지의 HTML은 앱이 만든다.
 
 ## 의존 크레이트
 

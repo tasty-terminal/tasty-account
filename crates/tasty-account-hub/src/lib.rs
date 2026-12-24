@@ -54,7 +54,7 @@ pub use error::{
 };
 pub use hub_url::{HubUrl, HubUrlError};
 pub use login::{AppClient, AuthorizationRefusal, CallbackOutcome, LoginAttempt, LoginGrant};
-pub use loopback::{CancelHandle, DesktopLogin, LoginError, LoginPage, LoginPages};
+pub use loopback::{CancelHandle, DesktopLogin, LoginError, PendingPage};
 pub use secret::{AccessToken, RefreshToken};
 /// JSON value type that carries the account key state.
 pub use serde_json::Value;
