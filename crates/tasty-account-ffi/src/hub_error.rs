@@ -69,7 +69,9 @@ pub enum HubInputProblem {
     KeyState,
     /// The access token is malformed.
     AccessToken,
-    /// The stored account id is not a UUID.
+    /// The save or the change was made for another account than the one of the session. Drop it.
+    OtherAccount,
+    /// The account id is not a UUID.
     AccountId,
     /// The stored refresh token is empty or not UTF-8.
     RefreshToken,
@@ -91,6 +93,7 @@ impl From<core::InvalidInput> for HubInputProblem {
             I::KeyStateTooLarge => Self::KeyStateTooLarge,
             I::KeyState => Self::KeyState,
             I::AccessToken => Self::AccessToken,
+            I::OtherAccount => Self::OtherAccount,
             _ => Self::Other,
         }
     }
@@ -111,6 +114,7 @@ impl fmt::Display for HubInputProblem {
             Self::KeyStateTooLarge => "the key state is too large",
             Self::KeyState => "the key state has no valid key epoch",
             Self::AccessToken => "the access token is malformed",
+            Self::OtherAccount => "the request was made for another account",
             Self::AccountId => "the account id is not a UUID",
             Self::RefreshToken => "the refresh token is malformed",
             Self::Other => "a value is not valid",

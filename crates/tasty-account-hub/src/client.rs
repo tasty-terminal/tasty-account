@@ -172,6 +172,9 @@ impl HubClient {
     }
 
     /// Saves one slot and returns its new generation.
+    ///
+    /// The client cannot tell whose token it gets. The caller has to pass one of the account the
+    /// save was made for; [`Session`](crate::Session) checks this.
     pub fn save_slot(&self, token: &AccessToken, save: &SlotSave) -> Result<u64, ApiError> {
         let request = self
             .http
@@ -200,6 +203,9 @@ impl HubClient {
     }
 
     /// Replaces the key state and all three slots at once. On an error nothing is changed in part.
+    ///
+    /// As with [`save_slot`](Self::save_slot), the token has to be one of the account the change was
+    /// made for.
     pub fn replace_key_state(
         &self,
         token: &AccessToken,

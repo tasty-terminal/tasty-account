@@ -102,6 +102,9 @@ crate::same_variants!(core::CommitCheck => CommitCheck { Committed, NotCommitted
 /// the latest state.
 #[derive(Debug, uniffi::Object)]
 pub struct KeyChange {
+    /// The account the change was made for. Only the requests to the Hub need it.
+    #[cfg_attr(not(feature = "hub"), allow(dead_code))]
+    pub(crate) account_id: core::AccountId,
     pub(crate) change: core::KeyChange,
 }
 
@@ -244,14 +247,15 @@ pub fn start_over(
         core::Generation::new(two)?,
         core::Generation::new(three)?,
     ];
+    let account_id = account_id.parse()?;
     let change = core::start_over(
-        account_id.parse()?,
+        account_id,
         core::KeyEpoch::new(current_epoch)?,
         generations,
         mode.as_core(),
         &mut core::OsRandom,
     )?;
-    Ok(Arc::new(KeyChange { change }))
+    Ok(Arc::new(KeyChange { account_id, change }))
 }
 
 fn change(
@@ -268,10 +272,11 @@ fn change(
             })
         })
         .collect::<Result<_, EnvelopeFailure>>()?;
+    let account_id = account.account_id.parse()?;
     let change = make(&core::AccountSnapshot {
-        account_id: account.account_id.parse()?,
+        account_id,
         key_state: account.key_state.as_deref().map(|state| &state.state),
         slots: three(slots)?,
     })?;
-    Ok(Arc::new(KeyChange { change }))
+    Ok(Arc::new(KeyChange { account_id, change }))
 }

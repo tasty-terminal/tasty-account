@@ -136,8 +136,7 @@ impl HubSession {
         let mut token = secret_text(refresh_token)
             .filter(|token| !token.is_empty())
             .ok_or(HubInputProblem::RefreshToken)?;
-        let account_id = core::Uuid::parse_str(&account_id)
-            .map_err(|_| HubSetupFailure::from(HubInputProblem::AccountId))?;
+        let account_id = parse_account(&account_id)?;
         let session = core::Session::restore(
             client.client.clone(),
             core::AppClient::Android,
@@ -181,7 +180,8 @@ impl HubSession {
     /// Saves one slot. Never saves over a change of another device.
     ///
     /// After `Unconfirmed` the save may have happened: call again with the same `save` to find out.
-    /// After any other error this call saved nothing.
+    /// After any other error this call saved nothing. A save made for another account is refused
+    /// with [`HubInputProblem::OtherAccount`] before anything is sent.
     pub fn save_slot(&self, save: Arc<SlotSave>) -> Result<SaveOutcome, SessionFailure> {
         self.call(|session| session.save_slot(&save.save))
     }
@@ -203,7 +203,8 @@ impl HubSession {
     ///
     /// After `Unconfirmed` the change may have happened: call again with the same `request`, or
     /// [`HubSession::confirm_key_state`]. Keep the new keys until then. After any other error this
-    /// call changed nothing.
+    /// call changed nothing. A request made for another account is refused with
+    /// [`HubInputProblem::OtherAccount`] before anything is sent.
     pub fn replace_key_state(
         &self,
         request: Arc<KeyStateRequest>,
@@ -211,7 +212,9 @@ impl HubSession {
         self.call(|session| session.replace_key_state(&request.change))
     }
 
-    /// Reads the account again and tells whether `request` is in effect.
+    /// Reads the account again and tells whether `request` is in effect. A request made for another
+    /// account is refused with [`HubInputProblem::OtherAccount`]: this account says nothing about
+    /// its outcome.
     pub fn confirm_key_state(
         &self,
         request: Arc<KeyStateRequest>,
@@ -230,6 +233,10 @@ impl HubSession {
             .map(Into::into)
             .map_err(|error| SessionFailure::from_core(error, clear_failure))
     }
+}
+
+fn parse_account(id: &str) -> Result<core::Uuid, HubSetupFailure> {
+    core::Uuid::parse_str(id).map_err(|_| HubInputProblem::AccountId.into())
 }
 
 fn slot_id(number: u8) -> Result<core::SlotId, SessionFailure> {
@@ -366,10 +373,11 @@ impl From<core::SlotContent> for SlotContent {
     }
 }
 
-/// One save of a slot, with a request id that belongs to exactly this content.
+/// One save of a slot, with a request id that belongs to exactly this content and this account.
 ///
 /// Keep the object and send it again if the outcome is unknown; make a new one for every other
-/// save. It lives in memory only. After a restart of the app, read the slot and compare.
+/// save. Drop it when the user logs out or changes the account. It lives in memory only. After a
+/// restart of the app, read the slot and compare.
 #[derive(Debug, uniffi::Object)]
 pub struct SlotSave {
     save: core::SlotSave,
@@ -377,17 +385,20 @@ pub struct SlotSave {
 
 #[uniffi::export]
 impl SlotSave {
-    /// Prepares a save. `expected_generation` is the generation the app last read. `payload` comes
-    /// from `seal_slot` with the generation after it.
+    /// Prepares a save. `account_id` is the one of the overview that the save was made from; a
+    /// session of another account refuses the save. `expected_generation` is the generation the app
+    /// last read. `payload` comes from `seal_slot` with the generation after it.
     #[uniffi::constructor]
     pub fn new(
+        account_id: String,
         slot: u8,
         expected_generation: u64,
         key_epoch: u64,
         payload: Vec<u8>,
     ) -> Result<Arc<Self>, HubSetupFailure> {
+        let account_id = parse_account(&account_id)?;
         let slot = core::SlotId::new(slot)?;
-        let save = core::SlotSave::new(slot, expected_generation, key_epoch, payload)?;
+        let save = core::SlotSave::new(account_id, slot, expected_generation, key_epoch, payload)?;
         Ok(Arc::new(Self { save }))
     }
 
@@ -398,7 +409,8 @@ impl SlotSave {
 }
 
 /// The request that commits a [`KeyChange`], with a request id that belongs to exactly this
-/// content. Keep the object until the outcome is known. It lives in memory only.
+/// content and to the account of the change. Keep the object until the outcome is known, and drop it
+/// when the user logs out or changes the account. It lives in memory only.
 #[derive(Debug, uniffi::Object)]
 pub struct KeyStateRequest {
     change: core::KeyStateChange,
@@ -413,6 +425,7 @@ impl KeyStateRequest {
         change: Arc<KeyChange>,
         expected_account_revision: u64,
     ) -> Result<Arc<Self>, HubSetupFailure> {
+        let account_id = core::Uuid::from_bytes(*change.account_id.as_bytes());
         let change = &change.change;
         let key_state = change
             .key_state
@@ -423,7 +436,8 @@ impl KeyStateRequest {
             expected_generation: slot.expected_generation.get(),
             payload: slot.payload.clone(),
         });
-        let change = core::KeyStateChange::new(expected_account_revision, key_state, slots)?;
+        let change =
+            core::KeyStateChange::new(account_id, expected_account_revision, key_state, slots)?;
         Ok(Arc::new(Self { change }))
     }
 

@@ -301,8 +301,12 @@ fn setup_refuses_wrong_values() {
         input(HubInputProblem::RefreshToken)
     );
     assert_eq!(
-        SlotSave::new(4, 0, 1, vec![1]).unwrap_err(),
+        SlotSave::new(ACCOUNT.into(), 4, 0, 1, vec![1]).unwrap_err(),
         input(HubInputProblem::Slot)
+    );
+    assert_eq!(
+        SlotSave::new("me".into(), 1, 0, 1, vec![1]).unwrap_err(),
+        input(HubInputProblem::AccountId)
     );
 }
 
@@ -328,7 +332,7 @@ fn slots_are_read_saved_and_cleared() {
     let content = session.read_slot(1).unwrap();
     assert_eq!(content.payload.as_deref(), Some(b"one".as_slice()));
     assert_eq!((content.generation, content.key_epoch), (5, 1));
-    let save = SlotSave::new(1, 5, 1, b"one".to_vec()).unwrap();
+    let save = SlotSave::new(ACCOUNT.into(), 1, 5, 1, b"one".to_vec()).unwrap();
     let saved = session.save_slot(save.clone()).unwrap();
     assert!(matches!(saved, SaveOutcome::Saved { generation: 6 }));
     assert!(hub.body(2).contains(&save.request_id()));
@@ -360,6 +364,43 @@ fn slots_are_read_saved_and_cleared() {
         }
     );
     assert_eq!(hub.lines().len(), sent);
+}
+
+#[test]
+fn a_request_for_another_account_is_not_sent() {
+    let other = "ffffffff-4455-6677-8899-aabbccddeeff";
+    let (session, hub) = session(vec![]);
+    let refused = |error: SessionFailure| {
+        assert_eq!(
+            error,
+            SessionFailure::Api {
+                failure: ApiFailure::Input {
+                    problem: HubInputProblem::OtherAccount
+                },
+                next: NextStep::DoNotRetry,
+            }
+        );
+    };
+    let save = SlotSave::new(other.into(), 1, 5, 1, b"one".to_vec()).unwrap();
+    refused(session.save_slot(save).unwrap_err());
+    let empty = SlotSnapshot {
+        generation: 0,
+        payload: None,
+    };
+    let account = AccountSnapshot {
+        account_id: other.into(),
+        key_state: None,
+        slots: vec![empty; 3],
+    };
+    for change in [
+        first_write(account, NewMode::Plain, 1, b"doc".to_vec()).unwrap(),
+        start_over(other.into(), 3, vec![5, 2, 1], NewMode::Plain).unwrap(),
+    ] {
+        let request = KeyStateRequest::new(change, 6).unwrap();
+        refused(session.replace_key_state(request.clone()).unwrap_err());
+        refused(session.confirm_key_state(request).unwrap_err());
+    }
+    assert!(hub.lines().is_empty());
 }
 
 #[test]
@@ -426,7 +467,7 @@ fn a_key_change_is_committed_as_one_request() {
 
 #[test]
 fn an_unconfirmed_write_keeps_its_cause() {
-    let save = SlotSave::new(1, 5, 1, b"one".to_vec()).unwrap();
+    let save = SlotSave::new(ACCOUNT.into(), 1, 5, 1, b"one".to_vec()).unwrap();
     // Both sendings get no answer.
     let (lost, _hub) = session(vec![None, None]);
     let error = lost.save_slot(save.clone()).unwrap_err();
@@ -631,6 +672,7 @@ fn error_texts_and_steps_are_those_of_the_hub_crate() {
         I::KeyStateTooLarge,
         I::KeyState,
         I::AccessToken,
+        I::OtherAccount,
     ] {
         errors.push(S::Api(A::Input(input)));
     }
@@ -755,7 +797,7 @@ fn times_of_any_length_arrive() {
 
     for seconds in [1 << 63, u64::MAX] {
         let (session, _hub) = session(vec![retry_after(503, seconds)]);
-        let save = SlotSave::new(1, 5, 1, b"one".to_vec()).unwrap();
+        let save = SlotSave::new(ACCOUNT.into(), 1, 5, 1, b"one".to_vec()).unwrap();
         let error = session.save_slot(save).unwrap_err();
         let after_seconds = Some(seconds);
         let next = NextStep::ConfirmOutcome { after_seconds };

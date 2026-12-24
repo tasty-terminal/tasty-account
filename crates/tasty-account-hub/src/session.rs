@@ -9,7 +9,9 @@ use uuid::Uuid;
 
 use crate::api::{KeyStateChange, KeyStateCommit, SettingsOverview, SlotContent, SlotId, SlotSave};
 use crate::client::HubClient;
-use crate::error::{ApiError, NextStep, ProblemCode, TokenError, Transient, TransientKind};
+use crate::error::{
+    ApiError, InvalidInput, NextStep, ProblemCode, TokenError, Transient, TransientKind,
+};
 use crate::login::AppClient;
 use crate::secret::{AccessToken, RefreshToken, same_secret};
 use crate::token::TokenSet;
@@ -396,7 +398,11 @@ impl Session {
     ///
     /// After [`SessionError::Unconfirmed`] the save may have happened. Call again with the same
     /// `save` to find out. After any other error this call saved nothing.
+    ///
+    /// A save made for another account is refused with [`InvalidInput::OtherAccount`] before
+    /// anything is sent.
     pub fn save_slot(&self, save: &SlotSave) -> Result<SaveOutcome, SessionError> {
+        self.check_account(save.account_id)?;
         match self.write(|token| self.client.save_slot(token, save), is_slot_conflict) {
             Ok(generation) => Ok(SaveOutcome::Saved { generation }),
             Err(SessionError::Api(e)) if e.status() == Some(412) => {
@@ -460,10 +466,14 @@ impl Session {
     ///
     /// After [`SessionError::Unconfirmed`] the change may have happened. Call again with the same
     /// `change`, or confirm. After any other error this call changed nothing.
+    ///
+    /// A change made for another account is refused with [`InvalidInput::OtherAccount`] before
+    /// anything is sent.
     pub fn replace_key_state(
         &self,
         change: &KeyStateChange,
     ) -> Result<KeyStateOutcome, SessionError> {
+        self.check_account(change.account_id)?;
         match self.write(
             |token| self.client.replace_key_state(token, change),
             |e| e.status() == Some(409),
@@ -479,10 +489,14 @@ impl Session {
     /// The key state has to equal the one that was sent. A key state in encrypted mode contains
     /// random values, so that is enough. In any other mode the bytes of all three slots have to be
     /// equal too. Equal generations alone prove nothing.
+    ///
+    /// A change made for another account is refused with [`InvalidInput::OtherAccount`]: this
+    /// account says nothing about its outcome.
     pub fn confirm_key_state(
         &self,
         change: &KeyStateChange,
     ) -> Result<KeyStateOutcome, SessionError> {
+        self.check_account(change.account_id)?;
         let current = self.overview().map_err(unconfirmed)?;
         let mut same = current.key_state.as_ref() == Some(&change.key_state);
         let encrypted = change.key_state.get("mode").and_then(|m| m.as_str()) == Some("encrypted");
@@ -503,6 +517,16 @@ impl Session {
         } else {
             KeyStateOutcome::Superseded { current }
         })
+    }
+
+    /// Refuses a request made for another account. The Hub cannot notice the mistake: it keeps the
+    /// request ids of each account apart.
+    fn check_account(&self, made_for: Uuid) -> Result<(), SessionError> {
+        if made_for == self.account_id {
+            Ok(())
+        } else {
+            Err(ApiError::from(InvalidInput::OtherAccount).into())
+        }
     }
 
     /// Sends a write, and repeats it once if its response was lost.

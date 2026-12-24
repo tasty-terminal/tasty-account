@@ -63,6 +63,8 @@ pub enum InvalidInput {
     KeyState,
     /// The access token contains characters that an HTTP header cannot carry.
     AccessToken,
+    /// The save or the change was made for another account than the one of the session. Drop it.
+    OtherAccount,
 }
 
 impl fmt::Display for InvalidInput {
@@ -80,6 +82,7 @@ impl fmt::Display for InvalidInput {
             Self::KeyStateTooLarge => "the key state is too large",
             Self::KeyState => "the key state has no valid key epoch",
             Self::AccessToken => "the access token is malformed",
+            Self::OtherAccount => "the request was made for another account",
         })
     }
 }

@@ -134,10 +134,12 @@ impl fmt::Debug for SlotContent {
 
 /// One save of a slot.
 ///
-/// The request id belongs to exactly this content. Keep the value and send it again if the response
-/// did not arrive; build a new one for every other save.
+/// The request id belongs to exactly this content and this account. Keep the value and send it again
+/// if the response did not arrive; the body then has the same bytes, which the Hub compares. Build a
+/// new one for every other save, and drop it when the user logs out or changes the account.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SlotSave {
+    pub(crate) account_id: Uuid,
     pub(crate) slot: SlotId,
     pub(crate) expected_generation: u64,
     pub(crate) key_epoch: u64,
@@ -148,21 +150,30 @@ pub struct SlotSave {
 impl SlotSave {
     /// Prepares a save with a new request id.
     ///
+    /// `account_id` is the account of the overview that the save was made from. A
+    /// [`Session`](crate::Session) of another account refuses the save.
     /// `expected_generation` is the generation the app last read. The save makes
     /// `expected_generation + 1`, which the envelope has to be sealed with.
     pub fn new(
+        account_id: Uuid,
         slot: SlotId,
         expected_generation: u64,
         key_epoch: u64,
         payload: Vec<u8>,
     ) -> Result<Self, SetupError> {
         Ok(Self {
+            account_id,
             slot,
             expected_generation,
             key_epoch,
             payload,
             request_id: new_request_id()?,
         })
+    }
+
+    /// The account this save was made for.
+    pub fn account_id(&self) -> Uuid {
+        self.account_id
     }
 
     /// The slot to save.
@@ -195,6 +206,7 @@ impl SlotSave {
 impl fmt::Debug for SlotSave {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SlotSave")
+            .field("account_id", &self.account_id)
             .field("slot", &self.slot)
             .field("expected_generation", &self.expected_generation)
             .field("key_epoch", &self.key_epoch)
@@ -224,9 +236,10 @@ impl fmt::Debug for SlotReplacement {
 
 /// Atomic change of the key state together with all three slots.
 ///
-/// As with [`SlotSave`], the request id belongs to exactly this content.
+/// As with [`SlotSave`], the request id belongs to exactly this content and this account.
 #[derive(Clone, PartialEq)]
 pub struct KeyStateChange {
+    pub(crate) account_id: Uuid,
     pub(crate) expected_account_revision: u64,
     pub(crate) key_state: Value,
     pub(crate) slots: [SlotReplacement; 3],
@@ -236,19 +249,29 @@ pub struct KeyStateChange {
 impl KeyStateChange {
     /// Prepares a change with a new request id. `slots` are slots 1, 2 and 3 in order.
     ///
+    /// `account_id` is the account of the overview that the change was made from. A
+    /// [`Session`](crate::Session) of another account refuses the change.
+    ///
     /// `key_state.key_epoch` has to be the current key epoch + 1, or 1 for an account without a key
     /// state.
     pub fn new(
+        account_id: Uuid,
         expected_account_revision: u64,
         key_state: Value,
         slots: [SlotReplacement; 3],
     ) -> Result<Self, SetupError> {
         Ok(Self {
+            account_id,
             expected_account_revision,
             key_state,
             slots,
             request_id: new_request_id()?,
         })
+    }
+
+    /// The account this change was made for.
+    pub fn account_id(&self) -> Uuid {
+        self.account_id
     }
 
     /// The id that lets the Hub recognize a repeated request.
@@ -311,6 +334,7 @@ impl KeyStateChange {
 impl fmt::Debug for KeyStateChange {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("KeyStateChange")
+            .field("account_id", &self.account_id)
             .field("expected_account_revision", &self.expected_account_revision)
             .field("key_epoch", &key_epoch_of(&self.key_state))
             .field("slots", &self.slots)

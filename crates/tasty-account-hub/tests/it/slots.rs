@@ -4,9 +4,14 @@ use serde_json::{Value, json as value};
 use tasty_account_hub::{
     AccessToken, ApiError, InvalidInput, KeyStateChange, MAX_COUNTER, MAX_KEY_STATE_BYTES,
     MAX_PAYLOAD_BYTES, NextStep, ProblemCode, SlotId, SlotReplacement, SlotSave, TransientKind,
+    Uuid,
 };
 
 use crate::server::{ACCOUNT, Reply, TestServer, access, json, problem, rate_limited};
+
+pub fn account() -> Uuid {
+    Uuid::parse_str(ACCOUNT).unwrap()
+}
 
 fn slot(n: u8) -> SlotId {
     SlotId::new(n).unwrap()
@@ -35,6 +40,7 @@ pub fn change(key_state: Value) -> KeyStateChange {
         payload,
     };
     KeyStateChange::new(
+        account(),
         6,
         key_state,
         [
@@ -304,7 +310,7 @@ fn contradictory_slots_are_not_accepted() {
 #[test]
 fn array_responses_are_not_a_success() {
     let server = TestServer::script(vec![json(200, "[6]"), json(200, "[6]")]);
-    let save = SlotSave::new(slot(1), 5, 1, vec![1]).unwrap();
+    let save = SlotSave::new(account(), slot(1), 5, 1, vec![1]).unwrap();
     assert!(is_unreadable(server.client().save_slot(&access(), &save)));
     assert!(is_unreadable(server.client().clear_slot(
         &access(),
@@ -339,7 +345,7 @@ fn largest_slot_round_trips() {
             value!({ "slot": 1, "generation": 1, "key_epoch": 1, "saved_at": "x", "payload": text }),
         ),
     ]);
-    let save = SlotSave::new(slot(1), 0, 1, payload.clone()).unwrap();
+    let save = SlotSave::new(account(), slot(1), 0, 1, payload.clone()).unwrap();
     assert_eq!(server.client().save_slot(&access(), &save), Ok(1));
     let read = server.client().read_slot(&access(), slot(1)).unwrap();
     assert!(read.payload == Some(payload));
@@ -353,7 +359,7 @@ fn save_and_clear_send_the_expected_generation() {
         json(200, value!({ "generation": 9 })),
     ]);
     let client = server.client();
-    let save = SlotSave::new(slot(1), 5, 1, vec![0, 0xff, 0xfe]).unwrap();
+    let save = SlotSave::new(account(), slot(1), 5, 1, vec![0, 0xff, 0xfe]).unwrap();
     assert_eq!(client.save_slot(&access(), &save), Ok(6));
     assert_eq!(client.clear_slot(&access(), slot(1), 6), Ok(7));
     // A new generation is always the expected one + 1.
@@ -523,7 +529,7 @@ fn values_out_of_range_are_not_sent() {
     let save = |generation, epoch, payload| {
         client.save_slot(
             &access(),
-            &SlotSave::new(slot(1), generation, epoch, payload).unwrap(),
+            &SlotSave::new(account(), slot(1), generation, epoch, payload).unwrap(),
         )
     };
     fn input<T>(e: InvalidInput) -> Result<T, ApiError> {
@@ -561,7 +567,7 @@ fn values_out_of_range_are_not_sent() {
 
 #[test]
 fn debug_does_not_show_contents() {
-    let save = SlotSave::new(slot(1), 0, 1, b"secret".to_vec()).unwrap();
+    let save = SlotSave::new(account(), slot(1), 0, 1, b"secret".to_vec()).unwrap();
     assert!(format!("{save:?}").contains("payload_len: 6"));
     let state = value!({ "key_epoch": 2, "password_wrap": { "ct": "wrapped" } });
     assert!(!format!("{:?}", change(state)).contains("wrapped"));

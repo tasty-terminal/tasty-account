@@ -41,7 +41,7 @@ private fun run(server: HttpServer, seconds: ULong) {
     val store = Store()
     val client = HubClient("http://127.0.0.1:${server.address.port}")
     val session = HubSession.restore(client, ACCOUNT, "r".toByteArray(), store)
-    val save = SlotSave(1u.toUByte(), 5uL, 1uL, byteArrayOf(1))
+    val save = SlotSave(ACCOUNT, 1u.toUByte(), 5uL, 1uL, byteArrayOf(1))
     val error = runCatching { session.saveSlot(save) }.exceptionOrNull()
     same(seconds, store.expiresIn)
     check(error is SessionFailure.Unconfirmed) { "expected Unconfirmed, got $error" }

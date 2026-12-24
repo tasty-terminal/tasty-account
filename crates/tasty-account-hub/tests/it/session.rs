@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use serde_json::{Value, json as value};
 use tasty_account_hub::{
-    ApiError, AppClient, ClearOutcome, KeyStateOutcome, NextStep, RefreshToken, SaveOutcome,
-    Session, SessionError, SlotId, SlotSave, StoreError, TokenError, TokenSet, TokenStore,
-    Transient, TransientKind, Uuid,
+    ApiError, AppClient, ClearOutcome, InvalidInput, KeyStateOutcome, NextStep, RefreshToken,
+    SaveOutcome, Session, SessionError, SlotId, SlotSave, StoreError, TokenError, TokenSet,
+    TokenStore, Transient, TransientKind, Uuid,
 };
 
-use crate::server::{ACCOUNT, Reply, TestServer, json, problem, retry_after, tokens_json};
-use crate::slots::{change, commit, overview, plain};
+use crate::server::{Reply, TestServer, json, problem, retry_after, tokens_json};
+use crate::slots::{account, change, commit, overview, plain};
 
 const TOKEN: &str = "POST /api/v1/app-auth/token";
 const OVERVIEW: &str = "GET /api/v1/me/settings";
@@ -52,7 +52,7 @@ fn restored(server: &TestServer) -> (Session, Arc<Store>) {
     let session = Session::restore(
         server.client(),
         AppClient::Desktop,
-        Uuid::parse_str(ACCOUNT).unwrap(),
+        account(),
         RefreshToken::new("refresh-0".into()),
         store.clone(),
     );
@@ -88,7 +88,7 @@ fn slot_json(generation: u64, payload: Option<&str>) -> Reply {
 }
 
 fn save() -> SlotSave {
-    SlotSave::new(slot_one(), 5, 1, b"one".to_vec()).unwrap()
+    SlotSave::new(account(), slot_one(), 5, 1, b"one".to_vec()).unwrap()
 }
 
 #[test]
@@ -580,6 +580,36 @@ fn another_account_is_not_accepted() {
 }
 
 #[test]
+fn a_request_for_another_account_is_not_sent() {
+    let server = TestServer::script(vec![]);
+    let other = Session::restore(
+        server.client(),
+        AppClient::Desktop,
+        Uuid::parse_str("ffffffff-4455-6677-8899-aabbccddeeff").unwrap(),
+        RefreshToken::new("refresh-0".into()),
+        Arc::new(Store::default()),
+    );
+    let (save, change) = (save(), change(encrypted("mine")));
+    assert_eq!(
+        (save.account_id(), change.account_id()),
+        (account(), account())
+    );
+    for error in [
+        other.save_slot(&save).unwrap_err(),
+        other.replace_key_state(&change).unwrap_err(),
+        // Reading the other account would tell the app to drop the new keys.
+        other.confirm_key_state(&change).unwrap_err(),
+    ] {
+        assert_eq!(error.next_step(), NextStep::DoNotRetry);
+        assert_eq!(
+            error,
+            SessionError::Api(ApiError::Input(InvalidInput::OtherAccount))
+        );
+    }
+    assert_eq!(server.lines().len(), 0);
+}
+
+#[test]
 fn logout_deletes_the_tokens_even_if_revocation_fails() {
     for (reply, revoked) in [(json(200, ""), true), (problem(503, "x"), false)] {
         let (session, store, server) = started(vec![reply]);
@@ -705,6 +735,64 @@ fn key_state_change_succeeds_after_a_lost_response() {
     }
     let requests = server.requests();
     assert_eq!(requests[1].body, requests[2].body);
+}
+
+/// The Hub compares the bytes of the body, so a call of the app for the same request has to send
+/// the same ones, also from a copy.
+#[test]
+fn a_repeated_call_sends_the_same_bytes() {
+    let mut state = encrypted("mine");
+    state["a"] = value!({ "z": 1, "b": [1.5, "\u{e9}"] });
+    let (save, change) = (save(), change(state));
+    let (session, _, server) = started((0..8).map(|_| Reply::Drop).collect());
+    for _ in 0..2 {
+        session.save_slot(&save.clone()).unwrap_err();
+    }
+    for _ in 0..2 {
+        session.replace_key_state(&change.clone()).unwrap_err();
+    }
+    let requests = server.requests();
+    let sent = |line: &str| -> Vec<_> { requests.iter().filter(|r| r.line() == line).collect() };
+    for line in [SAVE, KEY_STATE] {
+        let sent = sent(line);
+        assert_eq!(sent.len(), 4, "{line}");
+        for request in &sent {
+            assert_eq!(request.body, sent[0].body, "{line}");
+            assert_eq!(request.header("if-match"), sent[0].header("if-match"));
+        }
+    }
+}
+
+#[test]
+fn a_write_repeated_after_a_refresh_sends_the_same_bytes() {
+    let (save, change) = (save(), change(encrypted("mine")));
+    // The 401 answers the first sending, or the repetition after a lost response.
+    for lost in [0, 1] {
+        let script = |done: Value| {
+            let mut replies: Vec<_> = (0..lost).map(|_| Reply::Drop).collect();
+            replies.push(problem(401, "unauthorized"));
+            replies.push(json(200, tokens_json(2)));
+            replies.push(json(200, done));
+            replies
+        };
+        let (saving, _, saves) = started(script(value!({ "generation": 6 })));
+        saving.save_slot(&save).unwrap();
+        let (changing, _, changes) = started(script(commit(2)));
+        changing.replace_key_state(&change).unwrap();
+        for (server, line) in [(saves, SAVE), (changes, KEY_STATE)] {
+            let requests = server.requests();
+            let sent: Vec<_> = requests.iter().filter(|r| r.line() == line).collect();
+            assert_eq!(sent.len(), lost + 2, "{line}");
+            let (first, last) = (sent[0], sent[lost + 1]);
+            assert_eq!(first.header("authorization"), Some("Bearer access-1"));
+            assert_eq!(last.header("authorization"), Some("Bearer access-2"));
+            assert_eq!(first.header("if-match").is_some(), line == SAVE);
+            for request in sent {
+                assert_eq!(request.body, first.body, "{line}");
+                assert_eq!(request.header("if-match"), first.header("if-match"));
+            }
+        }
+    }
 }
 
 fn encrypted(nonce: &str) -> Value {
