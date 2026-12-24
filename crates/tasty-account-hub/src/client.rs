@@ -82,7 +82,9 @@ impl HubClient {
     /// Exchanges the code of an approved login for tokens.
     ///
     /// The grant has to come from a login at the Hub of this client; otherwise nothing is sent.
-    /// Pass a device name only if the user agreed to show it on the Hub.
+    /// Pass a device name only if the user agreed to show it on the Hub. If the Hub refuses the name
+    /// ([`OAuthErrorCode::InvalidRequest`]), the code is not used up: the same grant can be sent
+    /// with another name until the code expires.
     pub fn exchange_code(
         &self,
         grant: &LoginGrant,

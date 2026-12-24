@@ -277,7 +277,8 @@ impl fmt::Display for TransientFailure {
 /// `error` values of the token endpoints.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum OAuthCode {
-    /// A value is missing or malformed. A mistake of the app; do not retry.
+    /// A value is missing or malformed. A mistake of the app; do not send the same request again.
+    /// A device name the Hub refuses does not use up the code of a login.
     InvalidRequest,
     /// The client is unknown. A mistake of the app; do not retry.
     InvalidClient,

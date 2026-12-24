@@ -76,6 +76,23 @@ fn code_exchange_sends_the_form_and_returns_the_tokens() {
     assert_eq!(requests[1].form().len(), 5);
 }
 
+/// The Hub does not use up the code when it refuses the name.
+#[test]
+fn a_grant_can_be_sent_again_with_another_name() {
+    let refused = json(400, r#"{"error":"invalid_request"}"#);
+    let server = TestServer::script(vec![refused, json(200, tokens_json(1))]);
+    let (client, grant) = (server.client(), grant(&server));
+    let exchange = |name| client.exchange_code(&grant, Some(&DeviceName::new(name).unwrap()));
+    match exchange("first") {
+        Err(TokenError::OAuth(e)) => assert_eq!(e.code, OAuthErrorCode::InvalidRequest),
+        other => panic!("{other:?}"),
+    }
+    exchange("second").unwrap();
+    let forms: Vec<_> = server.requests().iter().map(|r| r.form()).collect();
+    assert_eq!(forms[0][..5], forms[1][..5]);
+    assert_eq!((&*forms[0][5].1, &*forms[1][5].1), ("first", "second"));
+}
+
 #[test]
 fn refresh_and_revoke_send_their_forms() {
     let server = TestServer::script(vec![json(200, tokens_json(2)), json(200, "")]);

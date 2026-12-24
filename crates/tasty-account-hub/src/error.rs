@@ -260,7 +260,8 @@ macro_rules! string_code {
 string_code! {
     /// `error` values of the token endpoints.
     OAuthErrorCode {
-        /// A value is missing or malformed. A mistake of the app; do not retry.
+        /// A value is missing or malformed. A mistake of the app; do not send the same request
+        /// again. A device name the Hub refuses does not use up the code of a login.
         InvalidRequest = "invalid_request",
         /// The `client_id` is unknown. A mistake of the app; do not retry.
         InvalidClient = "invalid_client",

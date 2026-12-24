@@ -48,7 +48,8 @@ impl HubClient {
     /// The Hub shows the device name in its list of connected apps and keeps it in plain text.
     /// Pass one only if the user agreed. A name that breaks the rules of the Hub is refused with
     /// `TokenFailure.Input` before anything is sent, and the grant can be used again. The name in a
-    /// settings document has fewer rules, so it may be refused here.
+    /// settings document has fewer rules, so it may be refused here. If the Hub refuses the name
+    /// itself (`OAuthCode.InvalidRequest`), the grant can be used again as well.
     pub fn exchange_code(
         &self,
         grant: Arc<LoginGrant>,
