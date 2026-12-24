@@ -95,7 +95,8 @@ impl core::TokenStore for StoreAdapter {
 /// A logged-in app and its tokens.
 ///
 /// Use one session for all threads: it refreshes the tokens one at a time. Every request blocks
-/// the calling thread, for a slot up to minutes. Do not call from the UI thread.
+/// the calling thread, for a slot up to minutes. Do not call from the UI thread, and do not send many
+/// slot requests at once: the Hub may limit how many large ones an account has open (429).
 #[derive(uniffi::Object)]
 pub struct HubSession {
     session: core::Session,

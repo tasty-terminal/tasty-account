@@ -217,7 +217,8 @@ pub enum KeyStateOutcome {
 /// A logged-in app and its tokens.
 ///
 /// Share one session between threads: it refreshes the tokens one at a time, and threads that wait
-/// for a refresh use its result.
+/// for a refresh use its result. Slot requests of several threads are sent at the same time. Do not
+/// send many at once: the Hub may limit how many large ones an account has open (429).
 pub struct Session {
     client: HubClient,
     app: AppClient,
